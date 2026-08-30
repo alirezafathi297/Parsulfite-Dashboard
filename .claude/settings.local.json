@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": [
+      "PowerShell(powershell -ExecutionPolicy Bypass -File \"C:\\\\Users\\\\alire\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\D--projects-PARSulfite-Dashboard\\\\6e317b65-89b5-4f73-9c63-7cd6214049ea\\\\scratchpad\\\\render_tmpl.ps1\")"
+    ]
+  }
+}

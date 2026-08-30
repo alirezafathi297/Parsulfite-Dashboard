@@ -1,0 +1,25 @@
+<UserControl x:Class="ParSulfiteDashboard.Controls.ListSheetPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             FlowDirection="RightToLeft"
+             Background="White">
+    <!-- The plain list sheet: the same label repeated down an A5 page, bold and
+         underlined, as in the Word original. Same 148x210mm page and 7mm margins
+         as the jumbo sheet, so both print through one paginator. The rows are
+         built in code, since how many there are is part of the run. -->
+    <UserControl.Width>559.37</UserControl.Width>
+    <UserControl.Height>793.70</UserControl.Height>
+
+    <UserControl.Resources>
+        <Style x:Key="ListLine" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="B Nazanin,Tahoma" />
+            <Setter Property="FontSize" Value="80" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="TextAlignment" Value="Center" />
+            <Setter Property="TextDecorations" Value="Underline" />
+            <Setter Property="Foreground" Value="Black" />
+        </Style>
+    </UserControl.Resources>
+
+    <Grid x:Name="Rows" Margin="26.46" />
+</UserControl>

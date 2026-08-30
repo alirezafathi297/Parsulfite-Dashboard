@@ -1,0 +1,226 @@
+<UserControl x:Class="ParSulfiteDashboard.Views.DeliveryEntryView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             FlowDirection="LeftToRight"
+             SizeChanged="Root_SizeChanged">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel x:Name="ContentPanel" Margin="18,18,18,24" HorizontalAlignment="Stretch" FlowDirection="RightToLeft">
+
+            <!-- Top 3 cards: stacked on narrow windows, 2 columns medium, 3 columns wide/fullscreen.
+                 Column/row definitions are built entirely in code-behind (ApplyResponsiveLayout). -->
+            <Grid x:Name="TopCardsGrid">
+
+            <!-- Date + category -->
+            <Border x:Name="DateCategoryCard" Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="تاریخ و نوع محصول" Style="{StaticResource SectionTitle}" />
+
+                    <Label Content="تاریخ" />
+                    <Grid Margin="0,0,0,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <Border x:Name="DateDisplayBorder" Grid.Column="0" Background="{StaticResource BrandLightBrush}"
+                                CornerRadius="8" Padding="10,0" MinHeight="{StaticResource InputHeight}"
+                                BorderBrush="{StaticResource BorderBrushColor}" BorderThickness="1">
+                            <TextBlock x:Name="DateDisplayText" FontWeight="Bold" VerticalAlignment="Center" />
+                        </Border>
+
+                        <!-- Kept LeftToRight so the date reads ۱۴۰۵/۰۵/۱۶ (year/month/day). -->
+                        <Grid x:Name="DateEditPanel" Grid.Column="0" Visibility="Collapsed" FlowDirection="LeftToRight">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <ComboBox x:Name="YearBox" Grid.Column="0" Margin="0" TabIndex="1" SelectionChanged="YearOrMonth_Changed" />
+                            <ComboBox x:Name="MonthBox" Grid.Column="2" Margin="0" TabIndex="2" SelectionChanged="YearOrMonth_Changed" />
+                            <ComboBox x:Name="DayBox" Grid.Column="4" Margin="0" TabIndex="3" SelectionChanged="Day_Changed" />
+                        </Grid>
+
+                        <Button x:Name="EditDateButton" Grid.Column="1" Content="✏"
+                                Width="{StaticResource InputHeight}" Height="{StaticResource InputHeight}"
+                                Padding="0" Margin="8,0,0,0" TabIndex="4" Style="{StaticResource IconButton}" Click="EditDateButton_Click" />
+                    </Grid>
+
+                    <Label Content="نوع محصول" />
+                    <ComboBox x:Name="CategoryBox" Margin="0" TabIndex="5" SelectionChanged="CategoryBox_SelectionChanged">
+                        <ComboBoxItem Content="روانساز" Tag="Ravansaz" />
+                        <ComboBoxItem Content="شوینده" Tag="Shooyande" />
+                        <ComboBoxItem Content="بیلدر" Tag="Builder" />
+                    </ComboBox>
+                </StackPanel>
+            </Border>
+
+            <!-- Product code -->
+            <Border x:Name="ProductCodeCard" Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="کد کالا" Style="{StaticResource SectionTitle}" />
+
+                    <!-- روانساز / بیلدر: flat code list -->
+                    <StackPanel x:Name="SimpleCodePanel">
+                        <Label Content="کد کالا" />
+                        <ComboBox x:Name="SimpleCodeBox" Margin="0" TabIndex="6" />
+                    </StackPanel>
+
+                    <!-- شوینده: composed code -->
+                    <StackPanel x:Name="ShooyandePanel" Visibility="Collapsed">
+                        <Label Content="برند" />
+                        <ComboBox x:Name="BrandBox" DisplayMemberPath="Name" TabIndex="7" SelectionChanged="ShooyandeField_Changed" />
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="10" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <Label Content="فرمول (01-99)" />
+                                <TextBox x:Name="FormulaBox" MaxLength="2" TabIndex="8" PreviewTextInput="DigitsOnly_PreviewTextInput" TextChanged="ShooyandeField_Changed" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <Label Content="اکتیو" />
+                                <ComboBox x:Name="ActiveBox" TabIndex="9" SelectionChanged="ShooyandeField_Changed" />
+                            </StackPanel>
+                        </Grid>
+
+                        <Label Content="وزن (مثلا 17)" />
+                        <TextBox x:Name="WeightBox" MaxLength="3" TabIndex="10" PreviewTextInput="DigitsOnly_PreviewTextInput" TextChanged="ShooyandeField_Changed" />
+
+                        <Border Background="{StaticResource BrandTintBrush}" CornerRadius="8" Padding="10,0"
+                                MinHeight="{StaticResource InputHeight}" Margin="0,2,0,0">
+                            <TextBlock x:Name="ComposedCodePreview" Text="—" FontWeight="Bold"
+                                       VerticalAlignment="Center" Foreground="{StaticResource BrandDarkBrush}" />
+                        </Border>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- Quantity / unit / lab no -->
+            <Border x:Name="QuantityLabNoCard" Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="مقدار و Lab.No" Style="{StaticResource SectionTitle}" />
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <!-- واحد gets more room: its labels ("جامبو نیم تنی") are far
+                                 longer than the handful of digits in مقدار. -->
+                            <ColumnDefinition Width="2*" />
+                            <ColumnDefinition Width="10" />
+                            <ColumnDefinition Width="3*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <Label Content="مقدار" />
+                            <TextBox x:Name="QuantityBox" TabIndex="11" MaxLength="6" FontWeight="Bold"
+                                     PreviewTextInput="PersianDigitsOnly_PreviewTextInput" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <Label Content="واحد" />
+                            <ComboBox x:Name="UnitBox" SelectedIndex="0" TabIndex="12" />
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Filled automatically per category/date, but editable so a
+                         wrong or imported number can be corrected. -->
+                    <Label Content="Lab.No" />
+                    <TextBox x:Name="LabNoBox" TabIndex="13" MaxLength="6" FontWeight="Bold"
+                             Foreground="{StaticResource BrandDarkBrush}"
+                             PreviewTextInput="PersianDigitsOnly_PreviewTextInput" />
+                </StackPanel>
+            </Border>
+            </Grid>
+
+            <!-- Signatures: three across, matching the paper form's signature row -->
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="امضاها" Style="{StaticResource SectionTitle}" />
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Right-to-left: تحویل دهنده، تحویل گیرنده، مسئول آزمایشگاه (as on the paper form) -->
+                        <StackPanel Grid.Column="4">
+                            <TextBlock Text="مسئول آزمایشگاه" FontSize="13" Foreground="{StaticResource TextSecondaryBrush}"
+                                       TextWrapping="Wrap" Margin="0,0,0,6" />
+                            <Border BorderBrush="{StaticResource BorderBrushColor}" BorderThickness="1.5" CornerRadius="8"
+                                    Background="#FAFBFC" Height="95">
+                                <Grid>
+                                    <Image x:Name="LabOfficerSignatureImage" Stretch="Uniform" Margin="8" />
+                                    <TextBlock x:Name="LabOfficerSignatureEmpty" Text="بدون امضا" FontSize="12"
+                                               Foreground="{StaticResource TextSecondaryBrush}"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
+                                </Grid>
+                            </Border>
+                            <Button x:Name="LabOfficerSignatureToggle" Content="حذف امضا" TabIndex="16"
+                                    Style="{StaticResource SecondaryButton}" Margin="0,6,0,0" Padding="8,5" FontSize="12"
+                                    Click="ToggleLabOfficerSignature_Click" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="تحویل گیرنده (انبار)" FontSize="13" Foreground="{StaticResource TextSecondaryBrush}"
+                                       TextWrapping="Wrap" Margin="0,0,0,6" />
+                            <Border BorderBrush="{StaticResource BorderBrushColor}" BorderThickness="1.5" CornerRadius="8"
+                                    Background="#FAFBFC" Height="95">
+                                <Grid>
+                                    <Image x:Name="WarehouseReceiverSignatureImage" Stretch="Uniform" Margin="8" />
+                                    <TextBlock x:Name="WarehouseReceiverSignatureEmpty" Text="بدون امضا" FontSize="12"
+                                               Foreground="{StaticResource TextSecondaryBrush}"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
+                                </Grid>
+                            </Border>
+                            <Button x:Name="WarehouseReceiverSignatureToggle" Content="حذف امضا" TabIndex="15"
+                                    Style="{StaticResource SecondaryButton}" Margin="0,6,0,0" Padding="8,5" FontSize="12"
+                                    Click="ToggleWarehouseReceiverSignature_Click" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="تحویل دهنده (تولید)" FontSize="13" Foreground="{StaticResource TextSecondaryBrush}"
+                                       TextWrapping="Wrap" Margin="0,0,0,6" />
+                            <Border BorderBrush="{StaticResource BorderBrushColor}" BorderThickness="1.5" CornerRadius="8"
+                                    Background="#FAFBFC" Height="95">
+                                <Grid>
+                                    <Image x:Name="ProductionDelivererSignatureImage" Stretch="Uniform" Margin="8" />
+                                    <TextBlock x:Name="ProductionDelivererSignatureEmpty" Text="بدون امضا" FontSize="12"
+                                               Foreground="{StaticResource TextSecondaryBrush}"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
+                                </Grid>
+                            </Border>
+                            <Button x:Name="ProductionDelivererSignatureToggle" Content="حذف امضا" TabIndex="14"
+                                    Style="{StaticResource SecondaryButton}" Margin="0,6,0,0" Padding="8,5" FontSize="12"
+                                    Click="ToggleProductionDelivererSignature_Click" />
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <TextBlock x:Name="ValidationMessage" Foreground="{StaticResource ErrorBrush}" TextWrapping="Wrap"
+                       FontWeight="Bold" Margin="4,0,4,10" Visibility="Collapsed" />
+
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="2*" />
+                    <ColumnDefinition Width="10" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Button Grid.Column="0" Content="ثبت اطلاعات" FontSize="16" FontWeight="Bold"
+                        Padding="0,13" Margin="0" TabIndex="17" IsDefault="True" Click="Submit_Click" />
+                <Button Grid.Column="2" Content="خروجی اکسل" FontSize="15" FontWeight="Bold"
+                        Padding="0,13" Margin="0" TabIndex="18"
+                        Style="{StaticResource SecondaryButton}" Click="ExportExcel_Click" />
+            </Grid>
+
+            <TextBlock x:Name="StatusText" Margin="0,12,0,0" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" HorizontalAlignment="Center" />
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>
+

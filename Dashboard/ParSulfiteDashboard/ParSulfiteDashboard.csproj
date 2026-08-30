@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>ParSulfiteDashboard</AssemblyName>
+    <RootNamespace>ParSulfiteDashboard</RootNamespace>
+    <ApplicationTitle>پارس سولفیت - گزارش روزانه تحویل</ApplicationTitle>
+    <NeutralLanguage>fa</NeutralLanguage>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\logo.png" />
+    <!-- The company's own report workbook, filled in at export time. -->
+    <Resource Include="Assets\report-template.xlsx" />
+    <!-- Signature artwork. The glob keeps the build working before the files
+         are added; a missing asset simply shows an empty signature box. -->
+    <Resource Include="Assets\signature-*.png" />
+  </ItemGroup>
+
+</Project>

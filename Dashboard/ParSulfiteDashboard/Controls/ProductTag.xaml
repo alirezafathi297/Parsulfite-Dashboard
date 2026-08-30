@@ -1,0 +1,49 @@
+<UserControl x:Class="ParSulfiteDashboard.Controls.ProductTag"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             FlowDirection="LeftToRight">
+    <!-- One tag, matching the اتیکت.docx template line for line: four centred
+         lines of bold underlined Times New Roman. Word point sizes are 18/18/80/16;
+         WPF sizes are device-independent pixels, so each is pt x 96/72.
+         Under those sits the optional comment, which the template does not have. -->
+    <UserControl.Resources>
+        <Style x:Key="TagLine" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="Times New Roman" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="TextAlignment" Value="Center" />
+            <Setter Property="TextDecorations" Value="Underline" />
+            <Setter Property="Foreground" Value="Black" />
+        </Style>
+
+        <!-- The comment is Persian, so it leaves Times New Roman for the font
+             stack the rest of the app uses, and drops the underline — it sits
+             badly under Persian descenders. It is one sentence, sized to fit the
+             longest of them on a single line across the cell; wrapping is only
+             the fallback if a longer wording is ever added. -->
+        <Style x:Key="TagNote" TargetType="TextBlock" BasedOn="{StaticResource TagLine}">
+            <Setter Property="FontFamily" Value="{StaticResource PersianFont}" />
+            <Setter Property="TextDecorations" Value="{x:Null}" />
+            <Setter Property="FlowDirection" Value="RightToLeft" />
+            <Setter Property="FontSize" Value="12.8" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="MaxWidth" Value="225" />
+        </Style>
+    </UserControl.Resources>
+
+    <!-- Four lines fit a cell with room to spare; four plus a two-line comment
+         do not. Rather than let the last line be sliced off by the cell edge,
+         the tag shrinks to fit — DownOnly, so a tag with no comment still
+         prints at exactly the template's sizes. -->
+    <Viewbox Stretch="Uniform" StretchDirection="DownOnly">
+        <StackPanel>
+            <TextBlock x:Name="ProductCodeText" Style="{StaticResource TagLine}" FontSize="24" />
+            <TextBlock x:Name="LabNoText" Style="{StaticResource TagLine}" FontSize="24" />
+            <!-- The number is read across the warehouse, so it stays huge (80pt).
+                 Its line box is left at the font's natural height: compressing it
+                 drags the underline up into the digits. -->
+            <TextBlock x:Name="NumberText" Style="{StaticResource TagLine}" FontSize="106.667" Margin="0,6" />
+            <TextBlock x:Name="DateShiftText" Style="{StaticResource TagLine}" FontSize="21.333" />
+            <TextBlock x:Name="CommentText" Style="{StaticResource TagNote}" Margin="0,5,0,0" />
+        </StackPanel>
+    </Viewbox>
+</UserControl>

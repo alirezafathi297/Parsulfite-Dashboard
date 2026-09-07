@@ -1,17 +1,17 @@
 {
   "format": 1,
   "restore": {
-    "D:\\projects\\PARSulfite\\Dashboard\\TagMaker\\ParSulfiteTagMaker\\ParSulfiteTagMaker.csproj": {}
+    "D:\\projects\\PARSulfite\\DashboardParsulfite\\Dashboard\\TagMaker\\ParSulfiteTagMaker\\ParSulfiteTagMaker.csproj": {}
   },
   "projects": {
-    "D:\\projects\\PARSulfite\\Dashboard\\TagMaker\\ParSulfiteTagMaker\\ParSulfiteTagMaker.csproj": {
+    "D:\\projects\\PARSulfite\\DashboardParsulfite\\Dashboard\\TagMaker\\ParSulfiteTagMaker\\ParSulfiteTagMaker.csproj": {
       "version": "1.6.0",
       "restore": {
-        "projectUniqueName": "D:\\projects\\PARSulfite\\Dashboard\\TagMaker\\ParSulfiteTagMaker\\ParSulfiteTagMaker.csproj",
+        "projectUniqueName": "D:\\projects\\PARSulfite\\DashboardParsulfite\\Dashboard\\TagMaker\\ParSulfiteTagMaker\\ParSulfiteTagMaker.csproj",
         "projectName": "ParSulfiteTagMaker",
-        "projectPath": "D:\\projects\\PARSulfite\\Dashboard\\TagMaker\\ParSulfiteTagMaker\\ParSulfiteTagMaker.csproj",
+        "projectPath": "D:\\projects\\PARSulfite\\DashboardParsulfite\\Dashboard\\TagMaker\\ParSulfiteTagMaker\\ParSulfiteTagMaker.csproj",
         "packagesPath": "C:\\Users\\alire\\.nuget\\packages\\",
-        "outputPath": "D:\\projects\\PARSulfite\\Dashboard\\TagMaker\\ParSulfiteTagMaker\\obj\\",
+        "outputPath": "D:\\projects\\PARSulfite\\DashboardParsulfite\\Dashboard\\TagMaker\\ParSulfiteTagMaker\\obj\\",
         "projectStyle": "PackageReference",
         "configFilePaths": [
           "C:\\Users\\alire\\AppData\\Roaming\\NuGet\\NuGet.Config"

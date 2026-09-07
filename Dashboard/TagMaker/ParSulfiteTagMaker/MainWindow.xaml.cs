@@ -6,6 +6,7 @@ using System.Linq;
 using System.Printing;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
 using Microsoft.Win32;
 using ParSulfiteTagMaker.Controls;
@@ -37,6 +38,12 @@ public partial class MainWindow : Window
     private bool _isPrefilling;
 
     private int _previewPageIndex;
+
+    private double _zoomLevel = 1.0;
+    private bool _isSettingZoomBox;
+    private const double ZoomStep = 0.1;
+    private const double MinZoom = 0.5;
+    private const double MaxZoom = 3.0;
 
     public MainWindow()
     {
@@ -187,6 +194,45 @@ public partial class MainWindow : Window
         RefreshPreview();
     }
 
+    private void ZoomIn_Click(object sender, RoutedEventArgs e) => SetZoom(_zoomLevel + ZoomStep);
+
+    private void ZoomOut_Click(object sender, RoutedEventArgs e) => SetZoom(_zoomLevel - ZoomStep);
+
+    /// <summary>Live zoom-as-you-type: applies on every keystroke, but only
+    /// while the box holds a value the user could plausibly still be typing
+    /// (an out-of-range or incomplete number is left alone until it commits).</summary>
+    private void ZoomLevelBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        // Fires once for the Text="100" default during InitializeComponent,
+        // before PreviewScale2 (declared later in the tree) exists yet.
+        if (_isInitializing || _isSettingZoomBox) return;
+        if (!int.TryParse(PersianDigits.ToLatin(ZoomLevelBox.Text.Trim()), out var percent)) return;
+
+        _zoomLevel = Math.Clamp(percent / 100.0, MinZoom, MaxZoom);
+        PreviewScale2.ScaleX = _zoomLevel;
+        PreviewScale2.ScaleY = _zoomLevel;
+    }
+
+    /// <summary>Once the user is done editing, normalise the box back to the
+    /// clamped, rounded value actually applied (e.g. "9000" becomes "300").</summary>
+    private void ZoomLevelBox_LostFocus(object sender, RoutedEventArgs e) => ApplyZoom();
+
+    private void SetZoom(double level)
+    {
+        _zoomLevel = Math.Clamp(level, MinZoom, MaxZoom);
+        ApplyZoom();
+    }
+
+    private void ApplyZoom()
+    {
+        PreviewScale2.ScaleX = _zoomLevel;
+        PreviewScale2.ScaleY = _zoomLevel;
+
+        _isSettingZoomBox = true;
+        ZoomLevelBox.Text = ((int)Math.Round(_zoomLevel * 100)).ToString();
+        _isSettingZoomBox = false;
+    }
+
     private void RefreshPreview()
     {
         if (_isInitializing || _isPrefilling) return;
@@ -208,9 +254,9 @@ public partial class MainWindow : Window
         PaperNoticeBorder.Visibility = Visibility.Visible;
         PaperNoticeBorder.Background = TagSheetPage.PaperBrush(spec.Paper);
         PaperNoticeText.Text = $"کاغذ {TagSheetSpec.PaperName(spec.Paper)} در چاپگر قرار دهید";
-        PaperNoticeHint.Visibility = spec.Paper == PaperColour.White
-            ? Visibility.Collapsed
-            : Visibility.Visible;
+        PaperNoticeBorder.ToolTip = spec.Paper == PaperColour.White
+            ? null
+            : "رنگ فقط در پیش‌نمایش دیده می‌شود؛ اتیکت‌ها بدون پس‌زمینه چاپ می‌شوند.";
 
         PageIndicatorText.Text =
             $"صفحه {Persian(_previewPageIndex + 1)} از {Persian(spec.PageCount)}";
@@ -218,8 +264,8 @@ public partial class MainWindow : Window
         NextPageButton.IsEnabled = _previewPageIndex < spec.PageCount - 1;
 
         CommentPreviewText.Text = spec.Comment.Length == 0
-            ? "بدون توضیحات — زیر خط تاریخ/شیفت چیزی چاپ نمی‌شود."
-            : $"زیر خط تاریخ/شیفت چاپ می‌شود:\n{spec.Comment}";
+            ? "بدون توضیحات"
+            : spec.Comment;
 
         RunSummaryText.Text = spec.Count < 1
             ? "تعداد شماره باید حداقل ۱ باشد."
@@ -333,10 +379,36 @@ public partial class MainWindow : Window
     /// </summary>
     private void LabelGranuleOptions()
     {
-        NoGranuleButton.Content = TagSheetSpec.GranuleAndNeedle(false, false);
-        NoGranuleNeedleButton.Content = TagSheetSpec.GranuleAndNeedle(false, true);
-        GranuleButton.Content = TagSheetSpec.GranuleAndNeedle(true, false);
-        GranuleNeedleButton.Content = TagSheetSpec.GranuleAndNeedle(true, true);
+        NoGranuleButton.Content = GranuleOptionLabel(false, false);
+        NoGranuleNeedleButton.Content = GranuleOptionLabel(false, true);
+        GranuleButton.Content = GranuleOptionLabel(true, false);
+        GranuleNeedleButton.Content = GranuleOptionLabel(true, true);
+    }
+
+    /// <summary>
+    /// "بدون دانه رنگی" and "با دانه رنگی" fit a quarter-width column on one
+    /// line as-is. Only the نیدل variants are long enough to need a second
+    /// line, split at the « و » — e.g. "بدون دانه رنگی" / "و با نیدل".
+    /// </summary>
+    private static TextBlock GranuleOptionLabel(bool colourGranule, bool needle)
+    {
+        var text = TagSheetSpec.GranuleAndNeedle(colourGranule, needle);
+        var block = new TextBlock { TextAlignment = TextAlignment.Center };
+
+        var andIndex = needle ? text.IndexOf(" و ", StringComparison.Ordinal) : -1;
+
+        if (andIndex < 0)
+        {
+            block.Inlines.Add(new Run(text));
+        }
+        else
+        {
+            block.Inlines.Add(new Run(text[..andIndex]));
+            block.Inlines.Add(new LineBreak());
+            block.Inlines.Add(new Run(text[andIndex..].TrimStart()));
+        }
+
+        return block;
     }
 
     /// <summary>Puts a remembered granule/نیدل pair back on the right button.</summary>
@@ -468,6 +540,16 @@ public partial class MainWindow : Window
         sheet.UpdateLayout();
     }
 
+    /// <summary>
+    /// The status row is collapsed until there's something to say, so it
+    /// doesn't leave a permanent empty gap under the action bar.
+    /// </summary>
+    private void SetStatus(string text)
+    {
+        StatusText.Text = text;
+        StatusText.Visibility = Visibility.Visible;
+    }
+
     private void Print_Click(object sender, RoutedEventArgs e)
     {
         if (!TryBuildSheets(out var sheets)) return;
@@ -484,7 +566,7 @@ public partial class MainWindow : Window
 
             dialog.PrintDocument(paginator, "اتیکت محصول");
             RememberRun();
-            StatusText.Text = $"{Persian(sheets.Count)} برگ به چاپگر ارسال شد — {DateTime.Now:HH:mm:ss}";
+            SetStatus($"{Persian(sheets.Count)} برگ به چاپگر ارسال شد — {DateTime.Now:HH:mm:ss}");
         }
         catch (Exception ex)
         {
@@ -532,7 +614,7 @@ public partial class MainWindow : Window
         {
             _pdfService.Export(sheets, dialog.FileName);
             RememberRun();
-            StatusText.Text = $"فایل PDF ساخته شد: {Path.GetFileName(dialog.FileName)}";
+            SetStatus($"فایل PDF ساخته شد: {Path.GetFileName(dialog.FileName)}");
 
             // Open it so the sheets can be checked and printed straight away.
             Process.Start(new ProcessStartInfo(dialog.FileName) { UseShellExecute = true });

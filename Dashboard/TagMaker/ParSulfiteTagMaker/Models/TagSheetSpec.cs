@@ -146,18 +146,19 @@ public class TagSheetSpec
     {
         var parts = new List<string> { GranuleAndNeedle(colourGranule, needle) };
 
-        if (!string.IsNullOrEmpty(fragrance)) parts.Add(FragrancePart(colourGranule, fragrance));
+        if (!string.IsNullOrEmpty(fragrance)) parts.Add(FragrancePart(colourGranule, needle, fragrance));
 
         return string.Join(CommentSeparator, parts);
     }
 
     /// <summary>
-    /// Without the colour granule the fragrance reads «با اسانس ...»; with it,
-    /// the «با» already opening the line carries the sentence and a second one
-    /// would read wrong. «بدون اسانس» is never prefixed either way.
+    /// Without the colour granule and without needle, the fragrance reads «با اسانس ...»;
+    /// when needle is present, the «با» from «با نیدل» already opens the sentence for
+    /// the fragrance. With colour granule, the «با» at the start already carries the sentence.
+    /// «بدون اسانس» is never prefixed.
     /// </summary>
-    private static string FragrancePart(bool colourGranule, string fragrance) =>
-        colourGranule || fragrance == NoFragrance ? fragrance : $"با {fragrance}";
+    private static string FragrancePart(bool colourGranule, bool needle, string fragrance) =>
+        fragrance == NoFragrance ? fragrance : (colourGranule || needle) ? fragrance : $"با {fragrance}";
 
     public int FirstNumber { get; set; } = 1;
 

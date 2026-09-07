@@ -23,10 +23,17 @@
             <SolidColorBrush x:Key="TextSecondaryBrush" Color="#64748B" />
             <SolidColorBrush x:Key="ErrorBrush" Color="#DC2626" />
 
+            <!-- No Foreground here on purpose: AccessText (what a Button/RadioButton
+                 renders a plain-string Content as) is itself a TextBlock subclass, so
+                 an implicit color here would beat whatever Foreground that button's own
+                 style/trigger sets — e.g. white-on-blue for a pressed/checked button —
+                 for every button and segmented option in the app. Leaving it unset lets
+                 each button's own text colour inherit correctly; anywhere else that
+                 needs a specific colour (labels, summaries, ...) already sets its own
+                 Foreground explicitly. -->
             <Style TargetType="TextBlock">
                 <Setter Property="FontFamily" Value="{StaticResource PersianFont}" />
                 <Setter Property="FontSize" Value="14" />
-                <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
             </Style>
 
             <Style TargetType="Label">
@@ -182,11 +189,12 @@
 
             <!-- One half of a two-way selector: a RadioButton drawn as a segment,
                  so picking one lets the other go without any code behind it.
-                 Filled blue when chosen, plain white when not. -->
+                 Filled blue with white text when chosen, plain white with black
+                 text when not. -->
             <Style x:Key="SegmentButton" TargetType="RadioButton">
                 <Setter Property="FontFamily" Value="{StaticResource PersianFont}" />
                 <Setter Property="FontSize" Value="14" />
-                <Setter Property="Foreground" Value="{StaticResource BrandBrush}" />
+                <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
                 <Setter Property="Cursor" Value="Hand" />
                 <Setter Property="HorizontalContentAlignment" Value="Center" />
                 <Setter Property="VerticalContentAlignment" Value="Center" />
@@ -204,7 +212,6 @@
                                 <Trigger Property="IsChecked" Value="True">
                                     <Setter TargetName="border" Property="Background" Value="{StaticResource BrandBrush}" />
                                     <Setter Property="Foreground" Value="White" />
-                                    <Setter Property="FontWeight" Value="Bold" />
                                 </Trigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
@@ -243,7 +250,6 @@
                                     <Setter TargetName="track" Property="Background" Value="{StaticResource BrandBrush}" />
                                     <Setter TargetName="knob" Property="HorizontalAlignment" Value="Right" />
                                     <Setter TargetName="knob" Property="Margin" Value="0,0,3,0" />
-                                    <Setter Property="FontWeight" Value="Bold" />
                                     <Setter Property="Foreground" Value="{StaticResource BrandDarkBrush}" />
                                 </Trigger>
                                 <Trigger Property="IsMouseOver" Value="True">
@@ -261,6 +267,39 @@
                 <Setter Property="BorderBrush" Value="{StaticResource BrandBrush}" />
                 <Setter Property="BorderThickness" Value="1.5" />
                 <Setter Property="CornerRadius" Value="9" />
+            </Style>
+
+            <!-- A flat, borderless button meant to sit inside a SegmentTrack-style
+                 pill alongside other controls (e.g. the zoom −/100%/+ group) —
+                 no border/corners of its own, so the pill reads as one control
+                 instead of several stacked boxes. -->
+            <Style x:Key="PillButton" TargetType="Button">
+                <Setter Property="FontFamily" Value="{StaticResource PersianFont}" />
+                <Setter Property="FontSize" Value="15" />
+                <Setter Property="FontWeight" Value="Bold" />
+                <Setter Property="Foreground" Value="{StaticResource BrandBrush}" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="Padding" Value="12,6" />
+                <Setter Property="Margin" Value="0" />
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="border" Background="{TemplateBinding Background}"
+                                    Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="border" Property="Background" Value="{StaticResource BrandLightBrush}" />
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="border" Property="Background" Value="{StaticResource BrandTintBrush}" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
             </Style>
 
             <!-- Card container for grouped sections -->

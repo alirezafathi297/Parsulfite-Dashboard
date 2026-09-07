@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("ParSulfiteTagMaker")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.6.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.6.0")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.6.0+991eceb0d2a3a3b665565176d76c946e9896e8c5")]
 [assembly: System.Reflection.AssemblyProductAttribute("ParSulfiteTagMaker")]
 [assembly: System.Reflection.AssemblyTitleAttribute("ParSulfiteTagMaker")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.6.0.0")]

@@ -1,226 +1,851 @@
-<UserControl x:Class="ParSulfiteDashboard.Views.DeliveryEntryView"
+﻿<UserControl x:Class="ParSulfiteDashboard.Views.DeliveryEntryView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             FlowDirection="LeftToRight"
-             SizeChanged="Root_SizeChanged">
-    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel x:Name="ContentPanel" Margin="18,18,18,24" HorizontalAlignment="Stretch" FlowDirection="RightToLeft">
+             xmlns:controls="clr-namespace:ParSulfiteDashboard.Controls"
+             FlowDirection="LeftToRight">
 
-            <!-- Top 3 cards: stacked on narrow windows, 2 columns medium, 3 columns wide/fullscreen.
-                 Column/row definitions are built entirely in code-behind (ApplyResponsiveLayout). -->
-            <Grid x:Name="TopCardsGrid">
+    <UserControl.Resources>
+        <!-- Product codes and weights are technical, Latin text. The Persian "B"
+             families draw ASCII digits as Persian ones, and the app's implicit
+             TextBlock style beats a ComboBox's own FontFamily for its item text,
+             so the items pin the Latin face themselves. -->
+        <DataTemplate x:Key="LatinItem">
+            <TextBlock Text="{Binding}" FontFamily="Segoe UI,Tahoma,Arial" FlowDirection="LeftToRight" />
+        </DataTemplate>
 
-            <!-- Date + category -->
-            <Border x:Name="DateCategoryCard" Style="{StaticResource Card}">
-                <StackPanel>
-                    <TextBlock Text="تاریخ و نوع محصول" Style="{StaticResource SectionTitle}" />
+        <!-- The روانساز table's cells: the app's inputs, cut down to a row's height. -->
+        <Style x:Key="CellTextBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+            <Setter Property="MinHeight" Value="30" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="Padding" Value="4,0" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="TextAlignment" Value="Center" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+        <Style x:Key="CellComboBox" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+            <Setter Property="MinHeight" Value="30" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="Padding" Value="6,0" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
 
-                    <Label Content="تاریخ" />
-                    <Grid Margin="0,0,0,14">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-
-                        <Border x:Name="DateDisplayBorder" Grid.Column="0" Background="{StaticResource BrandLightBrush}"
-                                CornerRadius="8" Padding="10,0" MinHeight="{StaticResource InputHeight}"
-                                BorderBrush="{StaticResource BorderBrushColor}" BorderThickness="1">
-                            <TextBlock x:Name="DateDisplayText" FontWeight="Bold" VerticalAlignment="Center" />
-                        </Border>
-
-                        <!-- Kept LeftToRight so the date reads ۱۴۰۵/۰۵/۱۶ (year/month/day). -->
-                        <Grid x:Name="DateEditPanel" Grid.Column="0" Visibility="Collapsed" FlowDirection="LeftToRight">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="8" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="8" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <ComboBox x:Name="YearBox" Grid.Column="0" Margin="0" TabIndex="1" SelectionChanged="YearOrMonth_Changed" />
-                            <ComboBox x:Name="MonthBox" Grid.Column="2" Margin="0" TabIndex="2" SelectionChanged="YearOrMonth_Changed" />
-                            <ComboBox x:Name="DayBox" Grid.Column="4" Margin="0" TabIndex="3" SelectionChanged="Day_Changed" />
-                        </Grid>
-
-                        <Button x:Name="EditDateButton" Grid.Column="1" Content="✏"
-                                Width="{StaticResource InputHeight}" Height="{StaticResource InputHeight}"
-                                Padding="0" Margin="8,0,0,0" TabIndex="4" Style="{StaticResource IconButton}" Click="EditDateButton_Click" />
-                    </Grid>
-
-                    <Label Content="نوع محصول" />
-                    <ComboBox x:Name="CategoryBox" Margin="0" TabIndex="5" SelectionChanged="CategoryBox_SelectionChanged">
-                        <ComboBoxItem Content="روانساز" Tag="Ravansaz" />
-                        <ComboBoxItem Content="شوینده" Tag="Shooyande" />
-                        <ComboBoxItem Content="بیلدر" Tag="Builder" />
-                    </ComboBox>
-                </StackPanel>
-            </Border>
-
-            <!-- Product code -->
-            <Border x:Name="ProductCodeCard" Style="{StaticResource Card}">
-                <StackPanel>
-                    <TextBlock Text="کد کالا" Style="{StaticResource SectionTitle}" />
-
-                    <!-- روانساز / بیلدر: flat code list -->
-                    <StackPanel x:Name="SimpleCodePanel">
-                        <Label Content="کد کالا" />
-                        <ComboBox x:Name="SimpleCodeBox" Margin="0" TabIndex="6" />
-                    </StackPanel>
-
-                    <!-- شوینده: composed code -->
-                    <StackPanel x:Name="ShooyandePanel" Visibility="Collapsed">
-                        <Label Content="برند" />
-                        <ComboBox x:Name="BrandBox" DisplayMemberPath="Name" TabIndex="7" SelectionChanged="ShooyandeField_Changed" />
-
+        <!-- The tables the product cards are laid out in: a tinted strip of
+             column headings over a row of inputs, sections split by a hairline. -->
+        <Style x:Key="TableHead" TargetType="Border">
+            <Setter Property="Background" Value="#F8FAFC" />
+            <Setter Property="Padding" Value="10,6" />
+        </Style>
+        <Style x:Key="TableRow" TargetType="Border">
+            <Setter Property="BorderBrush" Value="#E2E8F0" />
+            <Setter Property="BorderThickness" Value="0,1,0,0" />
+            <Setter Property="Padding" Value="10,4" />
+        </Style>
+        <!-- A line on the page: the whole row is the button that loads it back.
+             Square, so the rows stack into one table; tinted on hover. -->
+        <Style x:Key="LineRow" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Padding" Value="10,7,6,7" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
                         <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="10" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0">
-                                <Label Content="فرمول (01-99)" />
-                                <TextBox x:Name="FormulaBox" MaxLength="2" TabIndex="8" PreviewTextInput="DigitsOnly_PreviewTextInput" TextChanged="ShooyandeField_Changed" />
-                            </StackPanel>
-                            <StackPanel Grid.Column="2">
-                                <Label Content="اکتیو" />
-                                <ComboBox x:Name="ActiveBox" TabIndex="9" SelectionChanged="ShooyandeField_Changed" />
-                            </StackPanel>
+                            <Border Background="{TemplateBinding Background}" />
+                            <Border x:Name="hover" Background="{StaticResource BrandLightBrush}" Opacity="0" />
+                            <ContentPresenter Margin="{TemplateBinding Padding}"
+                                              HorizontalAlignment="Stretch" VerticalAlignment="Center" />
                         </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="hover" Property="Opacity" Value="0.7" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="hover" Property="Opacity" Value="1" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
 
-                        <Label Content="وزن (مثلا 17)" />
-                        <TextBox x:Name="WeightBox" MaxLength="3" TabIndex="10" PreviewTextInput="DigitsOnly_PreviewTextInput" TextChanged="ShooyandeField_Changed" />
+        <!-- Takes a line off the page: a quiet bin that only turns red when the
+             pointer is on it, so a row of them does not shout. -->
+        <Style x:Key="RowDeleteButton" TargetType="Button">
+            <Setter Property="Content" Value="&#xE74D;" />
+            <Setter Property="FontFamily" Value="Segoe MDL2 Assets" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+            <Setter Property="Width" Value="32" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="Margin" Value="0,0,8,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <!-- The glyph's font is set on the TextBlock itself: the app's
+                             implicit TextBlock style would otherwise put it back to
+                             the Persian face, which has no such glyph. -->
+                        <Border x:Name="bd" Background="Transparent" CornerRadius="6">
+                            <TextBlock Text="{TemplateBinding Content}" FontFamily="{TemplateBinding FontFamily}"
+                                       FontSize="{TemplateBinding FontSize}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#FEE2E2" />
+                                <Setter Property="Foreground" Value="{StaticResource ErrorBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#FECACA" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
 
-                        <Border Background="{StaticResource BrandTintBrush}" CornerRadius="8" Padding="10,0"
-                                MinHeight="{StaticResource InputHeight}" Margin="0,2,0,0">
-                            <TextBlock x:Name="ComposedCodePreview" Text="—" FontWeight="Bold"
-                                       VerticalAlignment="Center" Foreground="{StaticResource BrandDarkBrush}" />
+        <!-- The line count on a category tab: a small pill that reads on both
+             the white tab and the blue one that is chosen. Hidden until the page
+             has a line. -->
+        <Style x:Key="TabBadge" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource BrandTintBrush}" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="6,0" />
+            <Setter Property="Margin" Value="7,0,0,0" />
+            <Setter Property="MinWidth" Value="18" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Visibility" Value="Collapsed" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsChecked, RelativeSource={RelativeSource AncestorType=RadioButton}}" Value="True">
+                    <Setter Property="Background" Value="#40FFFFFF" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="TableHeading" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+        </Style>
+    </UserControl.Resources>
+
+    <DockPanel>
+        <!-- Action bar. Column widths mirror the content grid below (fields
+             sidebar | gap | preview), so centering the preview's own controls in
+             the last column lines them up under the sheet. What a submit or an
+             export has to say goes to the status island over the preview rather
+             than into this bar. -->
+        <Border DockPanel.Dock="Bottom" Background="{StaticResource CardBrush}"
+                BorderBrush="#E2E8F0" BorderThickness="0,1,0,0" Padding="18,10">
+            <Grid FlowDirection="RightToLeft">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="400" />
+                    <ColumnDefinition Width="14" />
+                    <ColumnDefinition Width="*" MinWidth="240" />
+                </Grid.ColumnDefinitions>
+
+                <!-- No explicit HorizontalAlignment: a Stretch-default StackPanel
+                     packs its children from the right-to-left start, which is
+                     what puts them flush against the physical right edge. -->
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="ثبت اطلاعات" FontSize="15" FontWeight="Bold" Padding="24,11" Margin="0"
+                            TabIndex="20" IsDefault="True" Click="Submit_Click" />
+                    <Button Content="چاپ" FontSize="15" FontWeight="Bold" Padding="20,11" Margin="10,0,0,0"
+                            TabIndex="21" Style="{StaticResource SecondaryButton}" Click="Print_Click"
+                            ToolTip="چاپ برگه روی کاغذ A5 (افقی)" />
+                    <Button Content="خروجی اکسل" FontSize="15" FontWeight="Bold" Padding="20,11" Margin="10,0,0,0"
+                            TabIndex="22" Style="{StaticResource SecondaryButton}" Click="ExportExcel_Click" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal"
+                            HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <!-- One pill: −, the number and % all sit inside a single
+                         bordered track instead of four separate boxes. -->
+                    <Border Style="{StaticResource SegmentTrack}" VerticalAlignment="Center" ClipToBounds="True">
+                        <StackPanel Orientation="Horizontal">
+                            <Button x:Name="ZoomOutButton" Content="−" TabIndex="24"
+                                    Style="{StaticResource PillButton}" Click="ZoomOut_Click" />
+                            <Border Width="1" Background="{StaticResource BorderBrushColor}" Margin="0,7" />
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0">
+                                <TextBlock Text="%" VerticalAlignment="Center" FontSize="13" Margin="0,0,2,0"
+                                           Foreground="{StaticResource TextSecondaryBrush}" />
+                                <TextBox x:Name="ZoomLevelBox" TabIndex="25" Width="34" MinHeight="0"
+                                         FontSize="14" FontWeight="Bold" Padding="0" Margin="0"
+                                         BorderThickness="0" Background="Transparent" MaxLength="3"
+                                         TextAlignment="Right" VerticalContentAlignment="Center"
+                                         FlowDirection="LeftToRight"
+                                         PreviewTextInput="DigitsOnly_PreviewTextInput"
+                                         TextChanged="ZoomLevelBox_TextChanged" LostFocus="ZoomLevelBox_LostFocus" />
+                            </StackPanel>
+                            <Border Width="1" Background="{StaticResource BorderBrushColor}" Margin="0,7" />
+                            <Button x:Name="ZoomInButton" Content="+" TabIndex="26"
+                                    Style="{StaticResource PillButton}" Click="ZoomIn_Click" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Width="1" Background="{StaticResource BorderBrushColor}" Margin="14,2" />
+
+                    <!-- How full the page is. A report is always the one page, so
+                         this takes the place a pager would have. -->
+                    <Border x:Name="VoucherNoticeBorder" CornerRadius="8" Padding="14,9" VerticalAlignment="Center"
+                            BorderBrush="{StaticResource BorderBrushColor}" BorderThickness="1"
+                            Background="{StaticResource BrandLightBrush}" FlowDirection="RightToLeft">
+                        <TextBlock x:Name="VoucherNoticeText" FontSize="13" FontWeight="Bold"
+                                   TextAlignment="Center" TextWrapping="Wrap"
+                                   Foreground="{StaticResource BrandDarkBrush}" />
+                    </Border>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <Grid FlowDirection="RightToLeft" Margin="18,18,18,0">
+            <Grid.ColumnDefinitions>
+                <!-- Column 0 renders rightmost here, so the fields sit on the
+                     right and the preview fills the left of the page. -->
+                <ColumnDefinition Width="400" />
+                <ColumnDefinition Width="14" />
+                <ColumnDefinition Width="*" MinWidth="240" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Fields -->
+            <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel>
+                    <!-- Date + category -->
+                    <Border x:Name="DateCategoryCard" Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="تاریخ و نوع محصول" Style="{StaticResource SectionTitle}" />
+
+                            <!-- Counts on by itself from the last working day's
+                                 report, but editable so the first number — or a
+                                 wrong one — can be put right. -->
+                            <Label Content="شماره" />
+                            <TextBox x:Name="ReportNumberBox" TabIndex="5" MaxLength="6" FontWeight="Bold"
+                                     Foreground="{StaticResource BrandDarkBrush}"
+                                     PreviewTextInput="PersianDigitsOnly_PreviewTextInput"
+                                     TextChanged="Field_Changed" />
+                            <TextBlock x:Name="ReportNumberHint" FontSize="11.5" TextWrapping="Wrap"
+                                       Margin="2,-8,2,12" Foreground="{StaticResource TextSecondaryBrush}" />
+
+                            <Label Content="تاریخ" />
+                            <Grid Margin="0,0,0,14">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                <Border x:Name="DateDisplayBorder" Grid.Column="0" Background="{StaticResource BrandLightBrush}"
+                                        CornerRadius="8" Padding="10,0" MinHeight="{StaticResource InputHeight}"
+                                        BorderBrush="{StaticResource BorderBrushColor}" BorderThickness="1">
+                                    <TextBlock x:Name="DateDisplayText" FontWeight="Bold" VerticalAlignment="Center" />
+                                </Border>
+
+                                <!-- Kept LeftToRight so the date reads ۱۴۰۵/۰۵/۱۶ (year/month/day). -->
+                                <Grid x:Name="DateEditPanel" Grid.Column="0" Visibility="Collapsed" FlowDirection="LeftToRight">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="8" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="8" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <ComboBox x:Name="YearBox" Grid.Column="0" Margin="0" TabIndex="1" SelectionChanged="YearOrMonth_Changed" />
+                                    <ComboBox x:Name="MonthBox" Grid.Column="2" Margin="0" TabIndex="2" SelectionChanged="YearOrMonth_Changed" />
+                                    <ComboBox x:Name="DayBox" Grid.Column="4" Margin="0" TabIndex="3" SelectionChanged="Day_Changed" />
+                                </Grid>
+
+                                <Button x:Name="EditDateButton" Grid.Column="1" Content="✏"
+                                        Width="{StaticResource InputHeight}" Height="{StaticResource InputHeight}"
+                                        Padding="0" Margin="8,0,0,0" TabIndex="4" Style="{StaticResource IconButton}" Click="EditDateButton_Click" />
+                            </Grid>
+
+                            <Label Content="نوع محصول" />
+                            <ComboBox x:Name="CategoryBox" Margin="0" TabIndex="5" SelectionChanged="CategoryBox_SelectionChanged">
+                                <ComboBoxItem Content="روانساز" Tag="Ravansaz" />
+                                <ComboBoxItem Content="شوینده" Tag="Shooyande" />
+                                <ComboBoxItem Content="متابی سولفیت" Tag="Metabisulfite" />
+                            </ComboBox>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- شوینده / متابی سولفیت: the product, its count and unit, and
+                         Lab.No in one card, laid out as the روانساز table is. The
+                         code the line will carry sits beside the title, so it can
+                         be checked without looking over at the sheet. -->
+                    <Border x:Name="ProductCodeCard" Style="{StaticResource Card}" Padding="14">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,8">
+                                <TextBlock Text="کالا و مقدار" Style="{StaticResource SectionTitle}" Margin="0"
+                                           VerticalAlignment="Center" />
+                                <!-- Right-to-left, so Right is the far (left) side. Shown
+                                     once the code is whole. -->
+                                <Border x:Name="CodeChipBorder" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                        CornerRadius="6" Padding="10,3" Background="{StaticResource BrandTintBrush}"
+                                        Visibility="Collapsed">
+                                    <TextBlock x:Name="CodeChip" FontFamily="Segoe UI,Tahoma,Arial"
+                                               FlowDirection="LeftToRight" FontSize="13" FontWeight="Bold"
+                                               Foreground="{StaticResource BrandDarkBrush}" />
+                                </Border>
+                            </Grid>
+
+                            <Border BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" ClipToBounds="True">
+                                <StackPanel>
+                                    <!-- شوینده: the code is made of four parts. -->
+                                    <StackPanel x:Name="ShooyandePanel" Visibility="Collapsed">
+                                        <Border Style="{StaticResource TableHead}">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="1.5*" />
+                                                    <ColumnDefinition Width="6" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="6" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="6" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0" Text="برند" Style="{StaticResource TableHeading}" />
+                                                <TextBlock Grid.Column="2" Text="فرمول" Style="{StaticResource TableHeading}"
+                                                           HorizontalAlignment="Center" ToolTip="۰۱ تا ۹۹" />
+                                                <TextBlock Grid.Column="4" Text="اکتیو" Style="{StaticResource TableHeading}" />
+                                                <TextBlock Grid.Column="6" Text="وزن" Style="{StaticResource TableHeading}"
+                                                           HorizontalAlignment="Center" ToolTip="مثلا ۱۷" />
+                                            </Grid>
+                                        </Border>
+                                        <Border Style="{StaticResource TableRow}">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="1.5*" />
+                                                    <ColumnDefinition Width="6" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="6" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="6" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <ComboBox x:Name="BrandBox" Grid.Column="0" DisplayMemberPath="Name" TabIndex="7"
+                                                          Style="{StaticResource CellComboBox}"
+                                                          SelectionChanged="ShooyandeField_Changed" />
+                                                <TextBox x:Name="FormulaBox" Grid.Column="2" MaxLength="2" TabIndex="8"
+                                                         Style="{StaticResource CellTextBox}" FontFamily="Segoe UI,Tahoma,Arial"
+                                                         ToolTip="۰۱ تا ۹۹"
+                                                         PreviewTextInput="DigitsOnly_PreviewTextInput"
+                                                         PreviewKeyDown="EnterMovesOn_PreviewKeyDown"
+                                                         TextChanged="ShooyandeField_Changed" />
+                                                <ComboBox x:Name="ActiveBox" Grid.Column="4" TabIndex="9"
+                                                          Style="{StaticResource CellComboBox}"
+                                                          FontFamily="Segoe UI,Tahoma,Arial" FlowDirection="LeftToRight"
+                                                          ItemTemplate="{StaticResource LatinItem}"
+                                                          SelectionChanged="ShooyandeField_Changed" />
+                                                <TextBox x:Name="WeightBox" Grid.Column="6" MaxLength="3" TabIndex="10"
+                                                         Style="{StaticResource CellTextBox}" FontFamily="Segoe UI,Tahoma,Arial"
+                                                         ToolTip="مثلا ۱۷"
+                                                         PreviewTextInput="DigitsOnly_PreviewTextInput"
+                                                         PreviewKeyDown="EnterMovesOn_PreviewKeyDown"
+                                                         TextChanged="ShooyandeField_Changed" />
+                                            </Grid>
+                                        </Border>
+                                    </StackPanel>
+
+                                    <!-- متابی سولفیت: a code off a list — left out while the
+                                         list holds just the one, which the chip already shows. -->
+                                    <StackPanel x:Name="SimpleCodePanel">
+                                        <Border Style="{StaticResource TableHead}">
+                                            <TextBlock Text="کد کالا" Style="{StaticResource TableHeading}" />
+                                        </Border>
+                                        <Border Style="{StaticResource TableRow}">
+                                            <ComboBox x:Name="SimpleCodeBox" TabIndex="6"
+                                                      Style="{StaticResource CellComboBox}"
+                                                      FontFamily="Segoe UI,Tahoma,Arial" FlowDirection="LeftToRight"
+                                                      ItemTemplate="{StaticResource LatinItem}"
+                                                      SelectionChanged="SimpleCodeField_Changed" />
+                                        </Border>
+
+                                        <!-- روانساز one line at a time, from before its list:
+                                             the weight the code ends in. The card is not shown
+                                             for روانساز any more, but a line loaded back whose
+                                             code is not on the list still lands here. -->
+                                        <StackPanel x:Name="RavansazWeightPanel" Visibility="Collapsed">
+                                            <Border Style="{StaticResource TableHead}" BorderBrush="#E2E8F0" BorderThickness="0,1,0,0">
+                                                <TextBlock Text="وزن" Style="{StaticResource TableHeading}" />
+                                            </Border>
+                                            <Border Style="{StaticResource TableRow}">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="6" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="6" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <ComboBox x:Name="RavansazWeightBox" Grid.Column="0" TabIndex="7"
+                                                              Style="{StaticResource CellComboBox}"
+                                                              FontFamily="Segoe UI,Tahoma,Arial" FlowDirection="LeftToRight"
+                                                              ItemTemplate="{StaticResource LatinItem}"
+                                                              SelectionChanged="SimpleCodeField_Changed" />
+                                                    <!-- Shown only for a typed weight; the W is added for it. -->
+                                                    <TextBox x:Name="CustomWeightBox" Grid.Column="2" TabIndex="8"
+                                                             Style="{StaticResource CellTextBox}"
+                                                             MaxLength="5" Visibility="Collapsed"
+                                                             FontFamily="Segoe UI,Tahoma,Arial" FlowDirection="LeftToRight"
+                                                             PreviewTextInput="DigitsOnly_PreviewTextInput"
+                                                             TextChanged="SimpleCodeField_Changed" />
+                                                    <TextBlock x:Name="SimpleCodePreview" Grid.Column="4" Text="—" FontWeight="Bold"
+                                                               FontFamily="Segoe UI,Tahoma,Arial" FlowDirection="LeftToRight"
+                                                               VerticalAlignment="Center" Foreground="{StaticResource BrandDarkBrush}" />
+                                                </Grid>
+                                            </Border>
+                                        </StackPanel>
+                                    </StackPanel>
+
+                                    <!-- The count and what it is delivered in. It is the first
+                                         section when the code has no row of its own, and then
+                                         wants no hairline above it. -->
+                                    <Border x:Name="QuantityHead" Style="{StaticResource TableHead}"
+                                            BorderBrush="#E2E8F0" BorderThickness="0,1,0,0">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <!-- واحد gets more room: its labels ("جامبو نیم تنی")
+                                                     are far longer than the digits in مقدار. -->
+                                                <ColumnDefinition Width="2*" />
+                                                <ColumnDefinition Width="6" />
+                                                <ColumnDefinition Width="3*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="مقدار" Style="{StaticResource TableHeading}"
+                                                       HorizontalAlignment="Center" />
+                                            <TextBlock Grid.Column="2" Text="واحد" Style="{StaticResource TableHeading}" />
+                                        </Grid>
+                                    </Border>
+                                    <Border Style="{StaticResource TableRow}" Padding="10,4,10,6">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="2*" />
+                                                <ColumnDefinition Width="6" />
+                                                <ColumnDefinition Width="3*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBox x:Name="QuantityBox" Grid.Column="0" TabIndex="11" MaxLength="6"
+                                                     Style="{StaticResource CellTextBox}"
+                                                     PreviewTextInput="PersianDigitsOnly_PreviewTextInput"
+                                                     PreviewKeyDown="QuantityBox_PreviewKeyDown"
+                                                     TextChanged="Field_Changed" />
+                                            <StackPanel Grid.Column="2">
+                                                <ComboBox x:Name="UnitBox" SelectedIndex="0" TabIndex="12"
+                                                          Style="{StaticResource CellComboBox}"
+                                                          SelectionChanged="UnitBox_SelectionChanged" />
+                                                <!-- Shown only for a typed unit. -->
+                                                <TextBox x:Name="CustomUnitBox" TabIndex="13" MaxLength="30" Margin="0,6,0,0"
+                                                         Style="{StaticResource CellTextBox}" FontWeight="Normal"
+                                                         TextAlignment="Left"
+                                                         Visibility="Collapsed" TextChanged="Field_Changed" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Lab.No belongs to the category and the day, not to any one
+                                 line, so it sits by the button rather than in the table.
+                                 The button puts the line into the next free row of the
+                                 page, or, while a row is being edited, back into its own. -->
+                            <Grid Margin="0,10,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="6" />
+                                    <ColumnDefinition Width="84" />
+                                    <ColumnDefinition Width="10" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Lab.No" FontFamily="Segoe UI,Tahoma,Arial" FontSize="12.5"
+                                           FontWeight="SemiBold" VerticalAlignment="Center"
+                                           Foreground="{StaticResource TextSecondaryBrush}" />
+                                <!-- Filled automatically per category/date, but editable so a
+                                     wrong or imported number can be corrected. On روانساز the
+                                     box moves over to that card's footer. -->
+                                <ContentControl x:Name="LineLabNoSlot" Grid.Column="2" VerticalAlignment="Center">
+                                    <TextBox x:Name="LabNoBox" TabIndex="13" MaxLength="6" FontWeight="Bold" Margin="0"
+                                             TextAlignment="Center" Foreground="{StaticResource BrandDarkBrush}"
+                                             ToolTip="برای هر نوع محصول در هر روز یک شماره؛ روی همه ردیف‌های آن محصول می‌نشیند."
+                                             PreviewTextInput="PersianDigitsOnly_PreviewTextInput"
+                                             PreviewKeyDown="LabNoBox_PreviewKeyDown"
+                                             TextChanged="Field_Changed" />
+                                </ContentControl>
+                                <Button x:Name="AddLineButton" Grid.Column="4" Content="افزودن ردیف"
+                                        FontSize="14" FontWeight="Bold" Padding="0,10" Margin="0"
+                                        TabIndex="14" Click="AddLine_Click" />
+                                <Button x:Name="CancelEditButton" Grid.Column="5" Content="انصراف"
+                                        FontSize="13" FontWeight="Bold" Padding="14,10" Margin="8,0,0,0" Visibility="Collapsed"
+                                        Style="{StaticResource SecondaryButton}" Click="CancelEdit_Click" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- روانساز: every product on one list, each with its own
+                         weight, count and unit. A row with a count is a line of
+                         the report, so a day's delivery is filled in in one
+                         place instead of a product at a time. -->
+                    <Border x:Name="RavansazCard" Style="{StaticResource Card}" Visibility="Collapsed" Padding="14">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,8">
+                                <TextBlock Text="کالا و مقدار" Style="{StaticResource SectionTitle}" Margin="0" />
+                                <!-- Right-to-left, so Right is the far (left) side. -->
+                                <TextBlock HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="11.5"
+                                           Foreground="{StaticResource TextSecondaryBrush}"
+                                           Text="فقط مقدار کالاهای امروز را بنویسید" />
+                            </Grid>
+
+                            <!-- One table: a header and a row per product, both built
+                                 in code-behind so their columns can never drift apart.
+                                 A row with a count on it is tinted — it is a line of
+                                 the report. -->
+                            <Border BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" ClipToBounds="True">
+                                <StackPanel x:Name="RavansazRows" />
+                            </Border>
+
+                            <!-- Lab.No sits beside the button while روانساز is being
+                                 filled in: it is the last thing the lines need before
+                                 they go onto the page. The box is the one from the
+                                 شوینده / متابی سولفیت card, moved in. -->
+                            <Grid Margin="0,10,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="6" />
+                                    <ColumnDefinition Width="84" />
+                                    <ColumnDefinition Width="10" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Lab.No" FontFamily="Segoe UI,Tahoma,Arial" FontSize="12.5"
+                                           FontWeight="SemiBold" VerticalAlignment="Center"
+                                           Foreground="{StaticResource TextSecondaryBrush}" />
+                                <ContentControl x:Name="RavansazLabNoSlot" Grid.Column="2" VerticalAlignment="Center" />
+                                <Button x:Name="AddRavansazButton" Grid.Column="4" Content="افزودن به برگه"
+                                        FontSize="14" FontWeight="Bold" Padding="0,10" Margin="0"
+                                        Click="AddRavansaz_Click" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- The page's rows so far, as a table like the product cards:
+                         click a row to change it, the bin to take it off. -->
+                    <Border Style="{StaticResource Card}" Padding="14">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,8">
+                                <TextBlock Text="ردیف‌های برگه" Style="{StaticResource SectionTitle}" Margin="0"
+                                           VerticalAlignment="Center" />
+                                <!-- How full the page is. Right-to-left, so Right is the
+                                     far (left) side. It turns amber once the page is full. -->
+                                <Border x:Name="LineCountPill" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                        CornerRadius="6" Padding="10,3" Background="{StaticResource BrandTintBrush}">
+                                    <TextBlock x:Name="LineCountText" FontSize="12.5" FontWeight="Bold"
+                                               Foreground="{StaticResource BrandDarkBrush}" />
+                                </Border>
+                            </Grid>
+
+                            <Border x:Name="LinesTable" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8"
+                                    ClipToBounds="True">
+                                <!-- Each row draws the hairline above it; pulled up one
+                                     pixel so the first one lies on the table's own edge. -->
+                                <ItemsControl x:Name="LinesList" Margin="0,-1,0,0">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border BorderBrush="#E2E8F0" BorderThickness="0,1,0,0">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+
+                                                    <Button Grid.Column="0" Style="{StaticResource LineRow}"
+                                                            Tag="{Binding Index}" Click="EditLine_Click"
+                                                            ToolTip="برای ویرایش کلیک کنید">
+                                                        <Button.Background>
+                                                            <SolidColorBrush Color="{Binding Fill}" />
+                                                        </Button.Background>
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="Auto" />
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                            </Grid.ColumnDefinitions>
+
+                                                            <!-- The row's number on the sheet. -->
+                                                            <Border Grid.Column="0" Width="24" Height="24" CornerRadius="12"
+                                                                    Background="#F1F5F9" VerticalAlignment="Center">
+                                                                <TextBlock Text="{Binding Number}" FontSize="12" FontWeight="Bold"
+                                                                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                           Foreground="{StaticResource TextSecondaryBrush}" />
+                                                            </Border>
+
+                                                            <StackPanel Grid.Column="1" Margin="10,0,8,0" VerticalAlignment="Center">
+                                                                <!-- Codes are Latin: the Persian family would draw
+                                                                     their digits as Persian ones. -->
+                                                                <TextBlock Text="{Binding Code}" FontFamily="Segoe UI,Tahoma,Arial"
+                                                                           FontSize="13.5" FontWeight="Bold" TextTrimming="CharacterEllipsis"
+                                                                           Foreground="{StaticResource TextPrimaryBrush}" />
+                                                                <TextBlock Text="{Binding Detail}" FontSize="12" Margin="0,1,0,0"
+                                                                           TextTrimming="CharacterEllipsis"
+                                                                           Foreground="{StaticResource TextSecondaryBrush}" />
+                                                            </StackPanel>
+
+                                                            <!-- The category, in its own colour, so a mixed
+                                                                 page can be read at a glance. -->
+                                                            <Border Grid.Column="2" CornerRadius="5" Padding="7,2"
+                                                                    VerticalAlignment="Center">
+                                                                <Border.Background>
+                                                                    <SolidColorBrush Color="{Binding TagFill}" />
+                                                                </Border.Background>
+                                                                <TextBlock Text="{Binding CategoryName}" FontSize="11" FontWeight="Bold">
+                                                                    <TextBlock.Foreground>
+                                                                        <SolidColorBrush Color="{Binding TagInk}" />
+                                                                    </TextBlock.Foreground>
+                                                                </TextBlock>
+                                                            </Border>
+                                                        </Grid>
+                                                    </Button>
+
+                                                    <Button Grid.Column="1" Style="{StaticResource RowDeleteButton}"
+                                                            Tag="{Binding Index}" ToolTip="حذف ردیف" Click="RemoveLine_Click" />
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </Border>
+
+                            <!-- Nothing on the page yet: a dashed outline where the rows will be. -->
+                            <Grid x:Name="LinesEmptyText" MinHeight="74">
+                                <Rectangle RadiusX="8" RadiusY="8" Stroke="{StaticResource BorderBrushColor}"
+                                           StrokeThickness="1.2" StrokeDashArray="4 3" SnapsToDevicePixels="True" />
+                                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12,10">
+                                    <TextBlock Text="هنوز ردیفی روی برگه نیست" FontSize="13" FontWeight="SemiBold"
+                                               HorizontalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" />
+                                    <TextBlock Text="کالا را بالا وارد کنید و «افزودن» را بزنید." FontSize="11.5"
+                                               Margin="0,2,0,0" HorizontalAlignment="Center"
+                                               Foreground="{StaticResource TextSecondaryBrush}" Opacity="0.8" />
+                                </StackPanel>
+                            </Grid>
+
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Signatures: three across, matching the paper form's signature row -->
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="امضاها" Style="{StaticResource SectionTitle}" />
+
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="10" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="10" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+
+                                <!-- Right-to-left: تحویل دهنده، تحویل گیرنده، مسئول آزمایشگاه (as on the paper form) -->
+                                <StackPanel Grid.Column="4">
+                                    <TextBlock Text="مسئول آزمایشگاه" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}"
+                                               TextWrapping="Wrap" Margin="0,0,0,6" />
+                                    <Border BorderBrush="{StaticResource BorderBrushColor}" BorderThickness="1.5" CornerRadius="8"
+                                            Background="#FAFBFC" Height="64">
+                                        <Grid>
+                                            <Image x:Name="LabOfficerSignatureImage" Stretch="Uniform" Margin="6" />
+                                            <TextBlock x:Name="LabOfficerSignatureEmpty" Text="بدون امضا" FontSize="11"
+                                                       Foreground="{StaticResource TextSecondaryBrush}"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
+                                        </Grid>
+                                    </Border>
+                                    <Button x:Name="LabOfficerSignatureToggle" Content="حذف امضا" TabIndex="16"
+                                            Style="{StaticResource SecondaryButton}" Margin="0,6,0,0" Padding="8,5" FontSize="12" FontWeight="Bold"
+                                            Click="ToggleLabOfficerSignature_Click" />
+                                </StackPanel>
+
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="تحویل گیرنده (انبار)" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}"
+                                               TextWrapping="Wrap" Margin="0,0,0,6" />
+                                    <Border BorderBrush="{StaticResource BorderBrushColor}" BorderThickness="1.5" CornerRadius="8"
+                                            Background="#FAFBFC" Height="64">
+                                        <Grid>
+                                            <Image x:Name="WarehouseReceiverSignatureImage" Stretch="Uniform" Margin="6" />
+                                            <TextBlock x:Name="WarehouseReceiverSignatureEmpty" Text="بدون امضا" FontSize="11"
+                                                       Foreground="{StaticResource TextSecondaryBrush}"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
+                                        </Grid>
+                                    </Border>
+                                    <Button x:Name="WarehouseReceiverSignatureToggle" Content="حذف امضا" TabIndex="15"
+                                            Style="{StaticResource SecondaryButton}" Margin="0,6,0,0" Padding="8,5" FontSize="12" FontWeight="Bold"
+                                            Click="ToggleWarehouseReceiverSignature_Click" />
+                                </StackPanel>
+
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock Text="تحویل دهنده (تولید)" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}"
+                                               TextWrapping="Wrap" Margin="0,0,0,6" />
+                                    <Border BorderBrush="{StaticResource BorderBrushColor}" BorderThickness="1.5" CornerRadius="8"
+                                            Background="#FAFBFC" Height="64">
+                                        <Grid>
+                                            <Image x:Name="ProductionDelivererSignatureImage" Stretch="Uniform" Margin="6" />
+                                            <TextBlock x:Name="ProductionDelivererSignatureEmpty" Text="بدون امضا" FontSize="11"
+                                                       Foreground="{StaticResource TextSecondaryBrush}"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
+                                        </Grid>
+                                    </Border>
+                                    <Button x:Name="ProductionDelivererSignatureToggle" Content="حذف امضا" TabIndex="14"
+                                            Style="{StaticResource SecondaryButton}" Margin="0,6,0,0" Padding="8,5" FontSize="12" FontWeight="Bold"
+                                            Click="ToggleProductionDelivererSignature_Click" />
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock x:Name="ValidationMessage" Foreground="{StaticResource ErrorBrush}" TextWrapping="Wrap"
+                               FontWeight="Bold" Margin="4,0,4,10" Visibility="Collapsed" />
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- Live preview of the exact voucher the workbook will carry. Its own
+                 controls (zoom, page nav, which voucher) live in the action bar at
+                 the foot of the page, so this panel is the sheet and nothing else. -->
+            <Border Grid.Column="2" Background="#E2E8F0" CornerRadius="10" ClipToBounds="True">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!-- One tab per category: each is reported on a form of its own,
+                         with its own sheet here. A tab and نوع محصول pick the same
+                         thing, so either one switches the other. The count is the
+                         lines on that page, shown once there are any. -->
+                    <Border Grid.Row="0" Style="{StaticResource SegmentTrack}" HorizontalAlignment="Center"
+                            Margin="0,12,0,0">
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton x:Name="RavansazTab" Tag="Ravansaz" Style="{StaticResource SegmentButton}"
+                                         Padding="18,6" Checked="CategoryTab_Checked">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="روانساز" FontSize="13.5" FontWeight="SemiBold" />
+                                    <Border Style="{StaticResource TabBadge}">
+                                        <TextBlock x:Name="RavansazTabCount" FontSize="11.5" FontWeight="Bold" />
+                                    </Border>
+                                </StackPanel>
+                            </RadioButton>
+                            <RadioButton x:Name="ShooyandeTab" Tag="Shooyande" Style="{StaticResource SegmentButton}"
+                                         Padding="18,6" Checked="CategoryTab_Checked">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="شوینده" FontSize="13.5" FontWeight="SemiBold" />
+                                    <Border Style="{StaticResource TabBadge}">
+                                        <TextBlock x:Name="ShooyandeTabCount" FontSize="11.5" FontWeight="Bold" />
+                                    </Border>
+                                </StackPanel>
+                            </RadioButton>
+                            <RadioButton x:Name="MetabisulfiteTab" Tag="Metabisulfite" Style="{StaticResource SegmentButton}"
+                                         Padding="18,6" Checked="CategoryTab_Checked">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="متابی سولفیت" FontSize="13.5" FontWeight="SemiBold" />
+                                    <Border Style="{StaticResource TabBadge}">
+                                        <TextBlock x:Name="MetabisulfiteTabCount" FontSize="11.5" FontWeight="Bold" />
+                                    </Border>
+                                </StackPanel>
+                            </RadioButton>
+                        </StackPanel>
+                    </Border>
+
+                    <ScrollViewer x:Name="PreviewScroller" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+                        <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <!-- LayoutTransform (not RenderTransform) so the ScrollViewer
+                                 measures the scaled size and keeps the sheet centred as
+                                 the zoom level changes, instead of scaling from a fixed
+                                 corner and drifting off-centre. -->
+                            <Grid.LayoutTransform>
+                                <ScaleTransform x:Name="PreviewScale" />
+                            </Grid.LayoutTransform>
+                            <Border Margin="22">
+                                <Border.Effect>
+                                    <DropShadowEffect Color="#0F172A" BlurRadius="22" ShadowDepth="4" Opacity="0.25" />
+                                </Border.Effect>
+                                <controls:DeliveryVoucherPage x:Name="PreviewVoucher" CellEdited="Voucher_CellEdited" />
+                            </Border>
+                        </Grid>
+                    </ScrollViewer>
+
+                    <!-- What floats over the foot of the sheet: the status island and
+                         the last report's suggestion. Last child of the Grid, so they
+                         lie over the preview without taking layout space from it —
+                         the sheet does not move when either comes or goes. Stacked,
+                         so a message arriving while the suggestion is up sits above
+                         it instead of on top of it. -->
+                    <StackPanel Grid.Row="1" VerticalAlignment="Bottom" Margin="16,0,16,12" FlowDirection="RightToLeft">
+                        <!-- Status island: what a submit or an export just did, fading
+                             itself out again. Hit-testing is off so it can never
+                             swallow a click meant for the preview. -->
+                        <Border x:Name="StatusToast" Visibility="Collapsed" Opacity="0"
+                                IsHitTestVisible="False" HorizontalAlignment="Center"
+                                Margin="0,0,0,10" CornerRadius="22" Padding="18,11"
+                                Background="#F00F172A">
+                            <Border.RenderTransform>
+                                <TranslateTransform x:Name="StatusToastSlide" Y="14" />
+                            </Border.RenderTransform>
+                            <Border.Effect>
+                                <DropShadowEffect Color="#0F172A" BlurRadius="26" ShadowDepth="6" Opacity="0.4" />
+                            </Border.Effect>
+                            <StackPanel Orientation="Horizontal">
+                                <!-- Its own font: the Persian family has no check mark. -->
+                                <TextBlock Text="✓" FontFamily="Segoe UI Symbol,Segoe UI" FontWeight="Bold"
+                                           FontSize="14" VerticalAlignment="Center" Margin="0,0,9,0"
+                                           Foreground="{StaticResource BrandTintBrush}" />
+                                <TextBlock x:Name="StatusText" VerticalAlignment="Center" FontSize="13"
+                                           TextWrapping="Wrap" MaxWidth="460" Foreground="White" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- The last report, offered as a starting point while the
+                             page is empty. Its rows are already on the sheet above,
+                             faint, so the question is asked right under them. -->
+                        <Border x:Name="SuggestionPanel" Visibility="Collapsed" HorizontalAlignment="Center"
+                                MaxWidth="640" Background="{StaticResource CardBrush}" CornerRadius="12"
+                                Padding="14,12" BorderBrush="{StaticResource BrandTintBrush}" BorderThickness="1">
+                            <Border.Effect>
+                                <DropShadowEffect Color="#0F172A" BlurRadius="22" ShadowDepth="4" Opacity="0.16" />
+                            </Border.Effect>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                <!-- History glyph; its font is set here, where it beats
+                                     the app's implicit TextBlock style. -->
+                                <Border Grid.Column="0" Width="36" Height="36" CornerRadius="18"
+                                        Background="{StaticResource BrandLightBrush}" VerticalAlignment="Center">
+                                    <TextBlock Text="&#xE81C;" FontFamily="Segoe MDL2 Assets" FontSize="16"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                                               Foreground="{StaticResource BrandBrush}" />
+                                </Border>
+
+                                <StackPanel Grid.Column="1" Margin="12,0,16,0" VerticalAlignment="Center">
+                                    <TextBlock x:Name="SuggestionTitle" FontSize="13.5" FontWeight="Bold"
+                                               Foreground="{StaticResource BrandDarkBrush}" />
+                                    <TextBlock x:Name="SuggestionText" TextWrapping="Wrap" FontSize="12" Margin="0,2,0,0"
+                                               Foreground="{StaticResource TextSecondaryBrush}" />
+                                </StackPanel>
+
+                                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button Content="استفاده از این ردیف‌ها" FontSize="12.5" FontWeight="Bold"
+                                            Padding="16,8" Margin="0" Click="UseSuggestion_Click" />
+                                    <Button Content="نه، خالی" FontSize="12.5" FontWeight="Bold"
+                                            Padding="14,8" Margin="8,0,0,0" Style="{StaticResource SecondaryButton}"
+                                            Click="DismissSuggestion_Click" />
+                                </StackPanel>
+                            </Grid>
                         </Border>
                     </StackPanel>
-                </StackPanel>
+                </Grid>
             </Border>
-
-            <!-- Quantity / unit / lab no -->
-            <Border x:Name="QuantityLabNoCard" Style="{StaticResource Card}">
-                <StackPanel>
-                    <TextBlock Text="مقدار و Lab.No" Style="{StaticResource SectionTitle}" />
-
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <!-- واحد gets more room: its labels ("جامبو نیم تنی") are far
-                                 longer than the handful of digits in مقدار. -->
-                            <ColumnDefinition Width="2*" />
-                            <ColumnDefinition Width="10" />
-                            <ColumnDefinition Width="3*" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0">
-                            <Label Content="مقدار" />
-                            <TextBox x:Name="QuantityBox" TabIndex="11" MaxLength="6" FontWeight="Bold"
-                                     PreviewTextInput="PersianDigitsOnly_PreviewTextInput" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="2">
-                            <Label Content="واحد" />
-                            <ComboBox x:Name="UnitBox" SelectedIndex="0" TabIndex="12" />
-                        </StackPanel>
-                    </Grid>
-
-                    <!-- Filled automatically per category/date, but editable so a
-                         wrong or imported number can be corrected. -->
-                    <Label Content="Lab.No" />
-                    <TextBox x:Name="LabNoBox" TabIndex="13" MaxLength="6" FontWeight="Bold"
-                             Foreground="{StaticResource BrandDarkBrush}"
-                             PreviewTextInput="PersianDigitsOnly_PreviewTextInput" />
-                </StackPanel>
-            </Border>
-            </Grid>
-
-            <!-- Signatures: three across, matching the paper form's signature row -->
-            <Border Style="{StaticResource Card}">
-                <StackPanel>
-                    <TextBlock Text="امضاها" Style="{StaticResource SectionTitle}" />
-
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="12" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="12" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-
-                        <!-- Right-to-left: تحویل دهنده، تحویل گیرنده، مسئول آزمایشگاه (as on the paper form) -->
-                        <StackPanel Grid.Column="4">
-                            <TextBlock Text="مسئول آزمایشگاه" FontSize="13" Foreground="{StaticResource TextSecondaryBrush}"
-                                       TextWrapping="Wrap" Margin="0,0,0,6" />
-                            <Border BorderBrush="{StaticResource BorderBrushColor}" BorderThickness="1.5" CornerRadius="8"
-                                    Background="#FAFBFC" Height="95">
-                                <Grid>
-                                    <Image x:Name="LabOfficerSignatureImage" Stretch="Uniform" Margin="8" />
-                                    <TextBlock x:Name="LabOfficerSignatureEmpty" Text="بدون امضا" FontSize="12"
-                                               Foreground="{StaticResource TextSecondaryBrush}"
-                                               HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
-                                </Grid>
-                            </Border>
-                            <Button x:Name="LabOfficerSignatureToggle" Content="حذف امضا" TabIndex="16"
-                                    Style="{StaticResource SecondaryButton}" Margin="0,6,0,0" Padding="8,5" FontSize="12"
-                                    Click="ToggleLabOfficerSignature_Click" />
-                        </StackPanel>
-
-                        <StackPanel Grid.Column="2">
-                            <TextBlock Text="تحویل گیرنده (انبار)" FontSize="13" Foreground="{StaticResource TextSecondaryBrush}"
-                                       TextWrapping="Wrap" Margin="0,0,0,6" />
-                            <Border BorderBrush="{StaticResource BorderBrushColor}" BorderThickness="1.5" CornerRadius="8"
-                                    Background="#FAFBFC" Height="95">
-                                <Grid>
-                                    <Image x:Name="WarehouseReceiverSignatureImage" Stretch="Uniform" Margin="8" />
-                                    <TextBlock x:Name="WarehouseReceiverSignatureEmpty" Text="بدون امضا" FontSize="12"
-                                               Foreground="{StaticResource TextSecondaryBrush}"
-                                               HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
-                                </Grid>
-                            </Border>
-                            <Button x:Name="WarehouseReceiverSignatureToggle" Content="حذف امضا" TabIndex="15"
-                                    Style="{StaticResource SecondaryButton}" Margin="0,6,0,0" Padding="8,5" FontSize="12"
-                                    Click="ToggleWarehouseReceiverSignature_Click" />
-                        </StackPanel>
-
-                        <StackPanel Grid.Column="0">
-                            <TextBlock Text="تحویل دهنده (تولید)" FontSize="13" Foreground="{StaticResource TextSecondaryBrush}"
-                                       TextWrapping="Wrap" Margin="0,0,0,6" />
-                            <Border BorderBrush="{StaticResource BorderBrushColor}" BorderThickness="1.5" CornerRadius="8"
-                                    Background="#FAFBFC" Height="95">
-                                <Grid>
-                                    <Image x:Name="ProductionDelivererSignatureImage" Stretch="Uniform" Margin="8" />
-                                    <TextBlock x:Name="ProductionDelivererSignatureEmpty" Text="بدون امضا" FontSize="12"
-                                               Foreground="{StaticResource TextSecondaryBrush}"
-                                               HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
-                                </Grid>
-                            </Border>
-                            <Button x:Name="ProductionDelivererSignatureToggle" Content="حذف امضا" TabIndex="14"
-                                    Style="{StaticResource SecondaryButton}" Margin="0,6,0,0" Padding="8,5" FontSize="12"
-                                    Click="ToggleProductionDelivererSignature_Click" />
-                        </StackPanel>
-                    </Grid>
-                </StackPanel>
-            </Border>
-
-            <TextBlock x:Name="ValidationMessage" Foreground="{StaticResource ErrorBrush}" TextWrapping="Wrap"
-                       FontWeight="Bold" Margin="4,0,4,10" Visibility="Collapsed" />
-
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="2*" />
-                    <ColumnDefinition Width="10" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <Button Grid.Column="0" Content="ثبت اطلاعات" FontSize="16" FontWeight="Bold"
-                        Padding="0,13" Margin="0" TabIndex="17" IsDefault="True" Click="Submit_Click" />
-                <Button Grid.Column="2" Content="خروجی اکسل" FontSize="15" FontWeight="Bold"
-                        Padding="0,13" Margin="0" TabIndex="18"
-                        Style="{StaticResource SecondaryButton}" Click="ExportExcel_Click" />
-            </Grid>
-
-            <TextBlock x:Name="StatusText" Margin="0,12,0,0" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" HorizontalAlignment="Center" />
-        </StackPanel>
-    </ScrollViewer>
+        </Grid>
+    </DockPanel>
 </UserControl>
-

@@ -19,6 +19,14 @@
             <Setter Property="TextDecorations" Value="Underline" />
             <Setter Property="Foreground" Value="Black" />
         </Style>
+
+        <!-- Same dashes the jumbo sheet cuts along, weighted the same way to
+             stay readable on the coloured stock. -->
+        <Style x:Key="CutGuide" TargetType="Line">
+            <Setter Property="Stroke" Value="#4B5563" />
+            <Setter Property="StrokeThickness" Value="0.9" />
+            <Setter Property="StrokeDashArray" Value="6 5" />
+        </Style>
     </UserControl.Resources>
 
     <Grid x:Name="Rows" Margin="26.46" />

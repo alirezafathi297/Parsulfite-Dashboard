@@ -1,17 +1,17 @@
 {
   "format": 1,
   "restore": {
-    "D:\\projects\\PARSulfite\\Dashboard\\ParSulfiteDashboard\\ParSulfiteDashboard.csproj": {}
+    "D:\\projects\\PARSulfite\\DashboardParsulfite\\Dashboard\\ParSulfiteDashboard\\ParSulfiteDashboard.csproj": {}
   },
   "projects": {
-    "D:\\projects\\PARSulfite\\Dashboard\\ParSulfiteDashboard\\ParSulfiteDashboard.csproj": {
-      "version": "1.0.0",
+    "D:\\projects\\PARSulfite\\DashboardParsulfite\\Dashboard\\ParSulfiteDashboard\\ParSulfiteDashboard.csproj": {
+      "version": "1.0.1",
       "restore": {
-        "projectUniqueName": "D:\\projects\\PARSulfite\\Dashboard\\ParSulfiteDashboard\\ParSulfiteDashboard.csproj",
+        "projectUniqueName": "D:\\projects\\PARSulfite\\DashboardParsulfite\\Dashboard\\ParSulfiteDashboard\\ParSulfiteDashboard.csproj",
         "projectName": "ParSulfiteDashboard",
-        "projectPath": "D:\\projects\\PARSulfite\\Dashboard\\ParSulfiteDashboard\\ParSulfiteDashboard.csproj",
+        "projectPath": "D:\\projects\\PARSulfite\\DashboardParsulfite\\Dashboard\\ParSulfiteDashboard\\ParSulfiteDashboard.csproj",
         "packagesPath": "C:\\Users\\alire\\.nuget\\packages\\",
-        "outputPath": "D:\\projects\\PARSulfite\\Dashboard\\ParSulfiteDashboard\\obj\\",
+        "outputPath": "D:\\projects\\PARSulfite\\DashboardParsulfite\\Dashboard\\ParSulfiteDashboard\\obj\\",
         "projectStyle": "PackageReference",
         "configFilePaths": [
           "C:\\Users\\alire\\AppData\\Roaming\\NuGet\\NuGet.Config"
@@ -42,6 +42,14 @@
       "frameworks": {
         "net8.0-windows7.0": {
           "targetAlias": "net8.0-windows",
+          "dependencies": {
+            "Microsoft.NET.ILLink.Tasks": {
+              "suppressParent": "All",
+              "target": "Package",
+              "version": "[8.0.29, )",
+              "autoReferenced": true
+            }
+          },
           "imports": [
             "net461",
             "net462",
@@ -62,6 +70,11 @@
             }
           },
           "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\8.0.423/PortableRuntimeIdentifierGraph.json"
+        }
+      },
+      "runtimes": {
+        "win-x64": {
+          "#import": []
         }
       }
     }

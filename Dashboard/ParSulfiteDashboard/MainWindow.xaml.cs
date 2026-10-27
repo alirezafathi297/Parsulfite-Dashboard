@@ -31,11 +31,27 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        FitToScreen();
 
         _deliveryEntryView = new DeliveryEntryView(_dataStore);
         _tagMakerView = new TagMakerView();
 
         Navigate(AppPage.DeliveryEntry);
+    }
+
+    /// <summary>
+    /// Opens filling the screen. The size in the XAML is only what a restored
+    /// window returns to, and it is kept inside the work area: on a scaled
+    /// display (1920×1080 at 125% is 1536×816) the design size is taller than
+    /// the screen, and centring it pushed the title bar and the action bar off.
+    /// </summary>
+    private void FitToScreen()
+    {
+        var area = SystemParameters.WorkArea;
+
+        Width = Math.Min(Width, area.Width * 0.9);
+        Height = Math.Min(Height, area.Height * 0.9);
+        WindowState = WindowState.Maximized;
     }
 
     private void Navigate(AppPage page)

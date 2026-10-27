@@ -187,6 +187,77 @@
                 </Setter>
             </Style>
 
+            <!-- The one button that destroys something, wearing the colour that
+                 says so. Outlined like the secondary button rather than filled,
+                 so it asks rather than invites. -->
+            <Style x:Key="DangerButton" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
+                <Setter Property="Foreground" Value="{StaticResource ErrorBrush}" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="border"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{StaticResource ErrorBrush}"
+                                    BorderThickness="1.5"
+                                    CornerRadius="8"
+                                    Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center"
+                                                  VerticalAlignment="Center" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="border" Property="Background" Value="{StaticResource ErrorBrush}" />
+                                    <Setter Property="Foreground" Value="White" />
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter Property="Opacity" Value="0.85" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- A square outline button carrying a single Segoe MDL2 glyph. The
+                 icon font is set here rather than on the glyph itself, so the
+                 button's Content can stay the bare character. -->
+            <Style x:Key="IconButton" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
+                <Setter Property="FontFamily" Value="Segoe MDL2 Assets" />
+                <Setter Property="FontSize" Value="17" />
+                <Setter Property="Padding" Value="11,8" />
+            </Style>
+
+            <!-- One row of the history flyout: a whole run, clickable across its
+                 full width, that only shows its edges when the pointer is on it.
+                 A Button and not a ListBoxItem — a row is picked up and put back
+                 in the form, it is never left sitting there selected. -->
+            <Style x:Key="HistoryRow" TargetType="Button">
+                <Setter Property="FontFamily" Value="{StaticResource PersianFont}" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="Padding" Value="12,10" />
+                <Setter Property="Margin" Value="0,0,0,3" />
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="border" Background="{TemplateBinding Background}"
+                                    CornerRadius="9" Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="border" Property="Background" Value="{StaticResource BrandLightBrush}" />
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="border" Property="Background" Value="{StaticResource BrandTintBrush}" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
             <!-- One half of a two-way selector: a RadioButton drawn as a segment,
                  so picking one lets the other go without any code behind it.
                  Filled blue with white text when chosen, plain white with black

@@ -126,6 +126,13 @@ Everything below is for **شماره جامبو**:
    from ink — the tint is a loading reminder and lives only on screen.
 6. **چاپ اتیکت** sends the run to a printer, **خروجی PDF** saves it and opens
    the file.
+7. **The clock button in the bottom-left corner** opens the history, out of the
+   corner it sits in: the last 20 runs, newest first — what each one was, how
+   big it was, whether it went to the printer or to a PDF, and when. Clicking a
+   row puts that run back in the form exactly as it went out, ready to be
+   printed again or edited into the next one. «پاک کردن» empties the list and
+   asks first, in the foot of the panel itself. Escape, the button again, or a
+   click anywhere outside closes it.
 
 Numbers print as typed, without a leading zero — `1`, not `01`. The number is a
 position within a batch, which the template keeps to at most two digits, so a
@@ -165,9 +172,14 @@ run may not cross ۹۹; the app refuses one that would.
   how many numbers it covers, and which number lands in which cell. Every word
   the comment can contain, and `BuildComment` which joins them, live here — so
   the dashboard's copy of the page words its tags identically.
-- `Services/LastRunStore.cs` — **new in the standalone app.** Remembers the run
-  that was printed last, in `%AppData%\ParSulfiteTagMaker\last-run.json`, so the
-  app opens on it rather than on an empty form.
+- `Services/RunHistoryStore.cs` — **new in the standalone app.** Keeps the last
+  20 runs in `%AppData%\ParSulfiteTagMaker\history.json`, newest first, so the
+  app opens on the most recent one rather than on an empty form and the history
+  panel can offer the rest back. A `last-run.json` left by an earlier build is
+  read once and carried into the history, so nothing is lost on the upgrade.
+- `Models/RunHistoryEntry.cs` — one row of that panel: a run said back in the
+  operator's own terms, with the record carried along so the row can put the run
+  back in the form.
 - `Services/PdfExportService.cs` — rasterises each sheet at 300 dpi and wraps
   them in a hand-written multi-page PDF, so the PDF path adds no package
   dependency.
@@ -184,7 +196,9 @@ run may not cross ۹۹; the app refuses one that would.
   layout and `تعداد شماره` come back from the most recent run, and شماره شروع is
   set to the number after it (or back to ۱ if that run ended at ۹۹). Nothing is
   advanced automatically while the app is open, so a jammed print can be sent
-  again unchanged.
+  again unchanged. A run taken from the **history panel** is the other way
+  round: it keeps the numbers it was printed with, since the point of reaching
+  back for it is to have it again as it was.
 - **Lab.No is typed, not derived.** The dashboard worked it out per category and
   per day; there is no delivery record here to derive it from.
 

@@ -1,3 +1,4 @@
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using ParSulfiteDashboard.Models;
@@ -54,6 +55,14 @@ public partial class TagSheetPage : UserControl
         for (var cell = 0; cell < tags.Length; cell++)
             tags[cell].Apply(
                 spec.ProductCode, spec.LabNo, spec.NumberForCell(pageIndex, cell), spec.DateShift,
-                spec.Comment);
+                spec.Weight, spec.Comment);
+
+        // The guides are ink like everything else here, so they follow the run
+        // rather than the preview: a sheet built for the printer or the PDF
+        // leaves them off just the same.
+        var guides = spec.CutGuides ? Visibility.Visible : Visibility.Collapsed;
+        ColumnCutGuide.Visibility = guides;
+        FirstRowCutGuide.Visibility = guides;
+        SecondRowCutGuide.Visibility = guides;
     }
 }

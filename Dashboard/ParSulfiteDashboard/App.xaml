@@ -10,7 +10,8 @@
             <!-- Single source of truth so every input/readout lines up in a row. -->
             <sys:Double x:Key="InputHeight">42</sys:Double>
 
-            <!-- Blue / white palette -->
+            <!-- Blue / white palette, shared with the dashboard so the two apps
+                 look like one product. -->
             <SolidColorBrush x:Key="BrandBrush" Color="#1D4ED8" />
             <SolidColorBrush x:Key="BrandDarkBrush" Color="#1E40AF" />
             <SolidColorBrush x:Key="BrandLightBrush" Color="#EFF6FF" />
@@ -22,10 +23,17 @@
             <SolidColorBrush x:Key="TextSecondaryBrush" Color="#64748B" />
             <SolidColorBrush x:Key="ErrorBrush" Color="#DC2626" />
 
+            <!-- No Foreground here on purpose: AccessText (what a Button/RadioButton
+                 renders a plain-string Content as) is itself a TextBlock subclass, so
+                 an implicit color here would beat whatever Foreground that button's own
+                 style/trigger sets — e.g. white-on-blue for a pressed/checked button —
+                 for every button and segmented option in the app. Leaving it unset lets
+                 each button's own text colour inherit correctly; anywhere else that
+                 needs a specific colour (labels, summaries, ...) already sets its own
+                 Foreground explicitly. -->
             <Style TargetType="TextBlock">
                 <Setter Property="FontFamily" Value="{StaticResource PersianFont}" />
                 <Setter Property="FontSize" Value="14" />
-                <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
             </Style>
 
             <Style TargetType="Label">
@@ -72,7 +80,63 @@
                 </Setter>
             </Style>
 
-            <!-- ComboBox keeps native chrome (reliable), styled to match the blue/white theme -->
+            <!-- Flat ComboBox: a white box with a thin border and a chevron, the
+                 same shape as the TextBox beside it, and a floating card for the
+                 list. Drawn here rather than left to the Windows chrome, whose
+                 grey gradient and bevelled button stood out against the flat
+                 inputs around them. -->
+
+            <!-- The whole box is the button that opens the list; the chevron
+                 sits at its end — «Right» follows the flow, so on a right-to-left
+                 form it is the left edge, as Windows puts it. -->
+            <ControlTemplate x:Key="FlatComboToggle" TargetType="ToggleButton">
+                <Border Background="{TemplateBinding Background}"
+                        BorderBrush="{TemplateBinding BorderBrush}"
+                        BorderThickness="{TemplateBinding BorderThickness}"
+                        CornerRadius="8">
+                    <Path x:Name="chevron" Width="10" Height="6" Stretch="Uniform"
+                          HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,9,0"
+                          Data="M0,0 L5,5 L10,0" Stroke="{StaticResource TextSecondaryBrush}"
+                          StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                          StrokeLineJoin="Round" SnapsToDevicePixels="False" />
+                </Border>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="IsChecked" Value="True">
+                        <Setter TargetName="chevron" Property="Stroke" Value="{StaticResource BrandBrush}" />
+                        <Setter TargetName="chevron" Property="RenderTransformOrigin" Value="0.5,0.5" />
+                        <Setter TargetName="chevron" Property="RenderTransform">
+                            <Setter.Value>
+                                <RotateTransform Angle="180" />
+                            </Setter.Value>
+                        </Setter>
+                    </Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate>
+
+            <!-- The typing box of an editable ComboBox: bare text, no frame of its
+                 own — the ComboBox draws that. Keyed, so the rounded implicit
+                 TextBox style never reaches it. -->
+            <Style x:Key="ComboEditableTextBox" TargetType="TextBox">
+                <Setter Property="OverridesDefaultStyle" Value="True" />
+                <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                <Setter Property="AllowDrop" Value="True" />
+                <Setter Property="MinWidth" Value="0" />
+                <Setter Property="MinHeight" Value="0" />
+                <Setter Property="Margin" Value="0" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="CaretBrush" Value="{StaticResource BrandBrush}" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="TextBox">
+                            <ScrollViewer x:Name="PART_ContentHost" Focusable="False" Background="Transparent"
+                                          HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden" />
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
             <Style TargetType="ComboBox">
                 <Setter Property="FontFamily" Value="{StaticResource PersianFont}" />
                 <Setter Property="FontSize" Value="15" />
@@ -80,18 +144,133 @@
                 <Setter Property="MinHeight" Value="{StaticResource InputHeight}" />
                 <Setter Property="Margin" Value="0,0,0,14" />
                 <Setter Property="Background" Value="{StaticResource CardBrush}" />
+                <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
                 <Setter Property="BorderBrush" Value="{StaticResource BorderBrushColor}" />
                 <Setter Property="BorderThickness" Value="1.5" />
                 <Setter Property="VerticalContentAlignment" Value="Center" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="ScrollViewer.CanContentScroll" Value="True" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ComboBox">
+                            <Grid x:Name="root" SnapsToDevicePixels="True">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <!-- Kept clear for the chevron. -->
+                                    <ColumnDefinition Width="24" />
+                                </Grid.ColumnDefinitions>
+
+                                <ToggleButton Grid.ColumnSpan="2" Focusable="False" ClickMode="Press"
+                                              Template="{StaticResource FlatComboToggle}"
+                                              Background="{TemplateBinding Background}"
+                                              BorderBrush="{TemplateBinding BorderBrush}"
+                                              BorderThickness="{TemplateBinding BorderThickness}"
+                                              IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}" />
+
+                                <ContentPresenter x:Name="contentPresenter" Grid.Column="0" IsHitTestVisible="False"
+                                                  Margin="{TemplateBinding Padding}"
+                                                  Content="{TemplateBinding SelectionBoxItem}"
+                                                  ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                                  ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
+                                                  ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}"
+                                                  HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+
+                                <TextBox x:Name="PART_EditableTextBox" Grid.Column="0" Visibility="Collapsed"
+                                         Style="{StaticResource ComboEditableTextBox}"
+                                         Margin="{TemplateBinding Padding}"
+                                         IsReadOnly="{Binding IsReadOnly, RelativeSource={RelativeSource TemplatedParent}}"
+                                         VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                         VerticalContentAlignment="Center" />
+
+                                <!-- The list: a white card lifted off the page, at least
+                                     as wide as the box. The margin leaves the shadow room. -->
+                                <Popup x:Name="PART_Popup" Placement="Bottom" AllowsTransparency="True"
+                                       Focusable="False" PopupAnimation="Fade"
+                                       IsOpen="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}}">
+                                    <Border Margin="6,2,6,10" MinWidth="{Binding ActualWidth, ElementName=root}"
+                                            MaxHeight="{TemplateBinding MaxDropDownHeight}"
+                                            Background="{StaticResource CardBrush}" BorderBrush="#E2E8F0"
+                                            BorderThickness="1" CornerRadius="10" Padding="4">
+                                        <Border.Effect>
+                                            <DropShadowEffect Color="#0F172A" BlurRadius="16" ShadowDepth="3" Opacity="0.14" />
+                                        </Border.Effect>
+                                        <ScrollViewer SnapsToDevicePixels="True">
+                                            <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained" />
+                                        </ScrollViewer>
+                                    </Border>
+                                </Popup>
+                            </Grid>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsEditable" Value="True">
+                                    <Setter TargetName="PART_EditableTextBox" Property="Visibility" Value="Visible" />
+                                    <Setter TargetName="contentPresenter" Property="Visibility" Value="Collapsed" />
+                                    <Setter Property="Cursor" Value="IBeam" />
+                                </Trigger>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter Property="Background" Value="#F1F5F9" />
+                                    <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
                 <Style.Triggers>
+                    <!-- Later triggers win: hover, then focus, then open. -->
+                    <Trigger Property="IsMouseOver" Value="True">
+                        <Setter Property="BorderBrush" Value="#94A3B8" />
+                    </Trigger>
                     <Trigger Property="IsKeyboardFocusWithin" Value="True">
                         <Setter Property="BorderBrush" Value="{StaticResource BrandBrush}" />
-                        <Setter Property="BorderThickness" Value="2" />
                     </Trigger>
                     <Trigger Property="IsDropDownOpen" Value="True">
                         <Setter Property="BorderBrush" Value="{StaticResource BrandBrush}" />
                     </Trigger>
                 </Style.Triggers>
+            </Style>
+
+            <!-- One option in a dropdown list: a flat row that tints on hover and
+                 stays tinted, in bold blue, while it is the chosen one. -->
+            <Style TargetType="ComboBoxItem">
+                <Setter Property="Padding" Value="10,7" />
+                <Setter Property="Margin" Value="0,1" />
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+                <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ComboBoxItem">
+                            <Border x:Name="bd" Background="Transparent" CornerRadius="6"
+                                    Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
+                                <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsHighlighted" Value="True">
+                                    <Setter TargetName="bd" Property="Background" Value="{StaticResource BrandLightBrush}" />
+                                </Trigger>
+                                <Trigger Property="IsSelected" Value="True">
+                                    <Setter TargetName="bd" Property="Background" Value="{StaticResource BrandTintBrush}" />
+                                    <Setter Property="Foreground" Value="{StaticResource BrandDarkBrush}" />
+                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                </Trigger>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter Property="Opacity" Value="0.5" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <Style TargetType="CheckBox">
+                <Setter Property="FontFamily" Value="{StaticResource PersianFont}" />
+                <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                <Setter Property="Cursor" Value="Hand" />
             </Style>
 
             <!-- Primary button: solid blue -->
@@ -121,6 +300,9 @@
                                 </Trigger>
                                 <Trigger Property="IsPressed" Value="True">
                                     <Setter Property="Opacity" Value="0.85" />
+                                </Trigger>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter TargetName="border" Property="Background" Value="#94A3B8" />
                                 </Trigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
@@ -170,19 +352,85 @@
                 </Setter>
             </Style>
 
-            <!-- Small round-ish icon button (e.g. the date-edit pencil) -->
+            <!-- The one button that destroys something, wearing the colour that
+                 says so. Outlined like the secondary button rather than filled,
+                 so it asks rather than invites. -->
+            <Style x:Key="DangerButton" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
+                <Setter Property="Foreground" Value="{StaticResource ErrorBrush}" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="border"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{StaticResource ErrorBrush}"
+                                    BorderThickness="1.5"
+                                    CornerRadius="8"
+                                    Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center"
+                                                  VerticalAlignment="Center" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="border" Property="Background" Value="{StaticResource ErrorBrush}" />
+                                    <Setter Property="Foreground" Value="White" />
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter Property="Opacity" Value="0.85" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- A square outline button carrying a single Segoe MDL2 glyph. The
+                 icon font is set here rather than on the glyph itself, so the
+                 button's Content can stay the bare character. -->
             <Style x:Key="IconButton" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
-                <Setter Property="FontSize" Value="15" />
-                <Setter Property="Padding" Value="0" />
+                <Setter Property="FontFamily" Value="Segoe MDL2 Assets" />
+                <Setter Property="FontSize" Value="17" />
+                <Setter Property="Padding" Value="11,8" />
+            </Style>
+
+            <!-- One row of the history flyout: a whole run, clickable across its
+                 full width, that only shows its edges when the pointer is on it.
+                 A Button and not a ListBoxItem — a row is picked up and put back
+                 in the form, it is never left sitting there selected. -->
+            <Style x:Key="HistoryRow" TargetType="Button">
+                <Setter Property="FontFamily" Value="{StaticResource PersianFont}" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="Padding" Value="12,10" />
+                <Setter Property="Margin" Value="0,0,0,3" />
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="border" Background="{TemplateBinding Background}"
+                                    CornerRadius="9" Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="border" Property="Background" Value="{StaticResource BrandLightBrush}" />
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="border" Property="Background" Value="{StaticResource BrandTintBrush}" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
             </Style>
 
             <!-- One half of a two-way selector: a RadioButton drawn as a segment,
                  so picking one lets the other go without any code behind it.
-                 Filled blue when chosen, plain white when not. -->
+                 Filled blue with white text when chosen, plain white with black
+                 text when not. -->
             <Style x:Key="SegmentButton" TargetType="RadioButton">
                 <Setter Property="FontFamily" Value="{StaticResource PersianFont}" />
                 <Setter Property="FontSize" Value="14" />
-                <Setter Property="Foreground" Value="{StaticResource BrandBrush}" />
+                <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
                 <Setter Property="Cursor" Value="Hand" />
                 <Setter Property="HorizontalContentAlignment" Value="Center" />
                 <Setter Property="VerticalContentAlignment" Value="Center" />
@@ -200,7 +448,6 @@
                                 <Trigger Property="IsChecked" Value="True">
                                     <Setter TargetName="border" Property="Background" Value="{StaticResource BrandBrush}" />
                                     <Setter Property="Foreground" Value="White" />
-                                    <Setter Property="FontWeight" Value="Bold" />
                                 </Trigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
@@ -239,7 +486,6 @@
                                     <Setter TargetName="track" Property="Background" Value="{StaticResource BrandBrush}" />
                                     <Setter TargetName="knob" Property="HorizontalAlignment" Value="Right" />
                                     <Setter TargetName="knob" Property="Margin" Value="0,0,3,0" />
-                                    <Setter Property="FontWeight" Value="Bold" />
                                     <Setter Property="Foreground" Value="{StaticResource BrandDarkBrush}" />
                                 </Trigger>
                                 <Trigger Property="IsMouseOver" Value="True">
@@ -257,6 +503,39 @@
                 <Setter Property="BorderBrush" Value="{StaticResource BrandBrush}" />
                 <Setter Property="BorderThickness" Value="1.5" />
                 <Setter Property="CornerRadius" Value="9" />
+            </Style>
+
+            <!-- A flat, borderless button meant to sit inside a SegmentTrack-style
+                 pill alongside other controls (e.g. the zoom −/100%/+ group) —
+                 no border/corners of its own, so the pill reads as one control
+                 instead of several stacked boxes. -->
+            <Style x:Key="PillButton" TargetType="Button">
+                <Setter Property="FontFamily" Value="{StaticResource PersianFont}" />
+                <Setter Property="FontSize" Value="15" />
+                <Setter Property="FontWeight" Value="Bold" />
+                <Setter Property="Foreground" Value="{StaticResource BrandBrush}" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="Padding" Value="12,6" />
+                <Setter Property="Margin" Value="0" />
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="border" Background="{TemplateBinding Background}"
+                                    Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="border" Property="Background" Value="{StaticResource BrandLightBrush}" />
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="border" Property="Background" Value="{StaticResource BrandTintBrush}" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
             </Style>
 
             <!-- Card container for grouped sections -->

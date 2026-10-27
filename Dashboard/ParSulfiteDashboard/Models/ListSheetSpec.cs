@@ -48,6 +48,11 @@ public class ListSheetSpec
 
     public int SheetCount { get; set; } = 1;
 
+    /// <summary>
+    /// Whether the sheet prints the dashed rules to cut the labels apart on.
+    /// </summary>
+    public bool CutGuides { get; set; } = true;
+
     public int LinesPerTag => Math.Max(1, Lines.Count);
 
     /// <summary>

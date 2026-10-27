@@ -42,7 +42,14 @@
                  Its line box is left at the font's natural height: compressing it
                  drags the underline up into the digits. -->
             <TextBlock x:Name="NumberText" Style="{StaticResource TagLine}" FontSize="106.667" Margin="0,6" />
-            <TextBlock x:Name="DateShiftText" Style="{StaticResource TagLine}" FontSize="21.333" />
+            <!-- The bag weight rides on the end of the date/shift line, 4px
+                 larger than it. All three are runs of the one TextBlock, so they
+                 share a baseline. The underline is taken off the line and put on
+                 the two texts instead, so the gap between them stays bare. -->
+            <TextBlock Style="{StaticResource TagLine}" FontSize="21.333" TextDecorations="{x:Null}">
+                <Run x:Name="DateShiftRun" TextDecorations="Underline" /><Run x:Name="WeightGapRun" /><Run
+                     x:Name="WeightRun" FontSize="25.333" TextDecorations="Underline" />
+            </TextBlock>
             <TextBlock x:Name="CommentText" Style="{StaticResource TagNote}" Margin="0,5,0,0" />
         </StackPanel>
     </Viewbox>

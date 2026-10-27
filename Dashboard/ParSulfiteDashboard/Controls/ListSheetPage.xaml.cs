@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Shapes;
 using ParSulfiteDashboard.Models;
 
 namespace ParSulfiteDashboard.Controls;
@@ -20,6 +21,7 @@ public partial class ListSheetPage : UserControl
     public void Apply(ListSheetSpec spec)
     {
         var lineStyle = (Style)FindResource("ListLine");
+        var cutGuideStyle = (Style)FindResource("CutGuide");
 
         Rows.RowDefinitions.Clear();
         Rows.Children.Clear();
@@ -46,6 +48,33 @@ public partial class ListSheetPage : UserControl
 
             Grid.SetRow(cell, tag);
             Rows.Children.Add(cell);
+
+            // A cut guide on every boundary between two labels — the last label's
+            // bottom is the sheet's own edge, which needs no line.
+            if (spec.CutGuides && tag < spec.TagsPerPage - 1)
+                Rows.Children.Add(CutGuide(cutGuideStyle, tag));
         }
+    }
+
+    /// <summary>
+    /// A dashed rule across the bottom of one row. It is drawn the full width of
+    /// the sheet and centred, so it runs past the 7mm margin the rows sit in and
+    /// out to both edges of the paper.
+    /// </summary>
+    private Line CutGuide(Style style, int row)
+    {
+        var guide = new Line
+        {
+            Style = style,
+            X1 = 0,
+            Y1 = 0,
+            X2 = Width,
+            Y2 = 0,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Bottom,
+        };
+
+        Grid.SetRow(guide, row);
+        return guide;
     }
 }

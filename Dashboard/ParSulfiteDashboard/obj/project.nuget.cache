@@ -1,8 +1,10 @@
 {
   "version": 2,
-  "dgSpecHash": "1843A0xhDx0=",
+  "dgSpecHash": "uMHGdehbJ3k=",
   "success": true,
-  "projectFilePath": "D:\\projects\\PARSulfite\\Dashboard\\ParSulfiteDashboard\\ParSulfiteDashboard.csproj",
-  "expectedPackageFiles": [],
+  "projectFilePath": "D:\\projects\\PARSulfite\\DashboardParsulfite\\Dashboard\\ParSulfiteDashboard\\ParSulfiteDashboard.csproj",
+  "expectedPackageFiles": [
+    "C:\\Users\\alire\\.nuget\\packages\\microsoft.net.illink.tasks\\8.0.29\\microsoft.net.illink.tasks.8.0.29.nupkg.sha512"
+  ],
   "logs": []
 }

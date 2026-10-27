@@ -14,7 +14,7 @@
     <!-- Built from Assets/logo.png; this is what the exe shows in Explorer and
          on the taskbar, where the window's own Icon does not reach. -->
     <ApplicationIcon>Assets\logo.ico</ApplicationIcon>
-    <Version>1.6.0</Version>
+    <Version>2.2.1</Version>
     <!-- The tag sheets are the whole app; there is nothing to publish beside
          the one executable, so it is built to run from a folder copy. -->
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>

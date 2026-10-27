@@ -5,9 +5,9 @@ using System.Text;
 namespace ParSulfiteDashboard.Utils;
 
 /// <summary>
-/// The source report displays quantities/Lab.No/dates in Persian digits, but
-/// product codes (e.g. SL-F02-A5-W17) stay Latin/ASCII since they're technical
-/// codes, not human-read numbers. This only converts the former.
+/// The Persian UI reads its counts and page numbers in Persian digits, while
+/// everything printed on a tag — product code, Lab.No, the running number —
+/// stays Latin, as the template has it. This converts between the two.
 /// </summary>
 public static class PersianDigits
 {

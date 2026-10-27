@@ -9,417 +9,683 @@
         WindowState="Maximized"
         FlowDirection="LeftToRight"
         Background="{StaticResource PageBackgroundBrush}"
-        Icon="Assets/logo.png">
+        Icon="Assets/logo.png"
+        PreviewKeyDown="Window_PreviewKeyDown">
 
-    <DockPanel>
-        <!-- Header banner -->
-        <Border DockPanel.Dock="Top" Background="{StaticResource BrandBrush}" Padding="0,14">
-            <StackPanel Orientation="Horizontal" Margin="22,0" FlowDirection="RightToLeft">
-                <!-- The logo artwork has an opaque white/gear background, so it sits
-                     on a white badge instead of reading as a bare box on the blue banner. -->
-                <Border Background="White" CornerRadius="8" Padding="7,5" VerticalAlignment="Center">
-                    <Image Source="Assets/logo.png" Height="40" Stretch="Uniform"
-                           RenderOptions.BitmapScalingMode="HighQuality" />
-                </Border>
-                <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
-                    <TextBlock Text="پارس سولفیت شیمیایی" FontSize="19" FontWeight="Bold"
-                               Foreground="White" TextWrapping="Wrap" />
-                    <TextBlock Text="ساخت اتیکت محصول" FontSize="13" Margin="0,3,0,0"
-                               Foreground="{StaticResource BrandTintBrush}" TextWrapping="Wrap" />
+    <Window.Resources>
+        <!-- The history flyout coming up out of the button, and going back down
+             into it — the same short rise the status island uses, so the two
+             things that appear over the sheet move alike. -->
+        <Storyboard x:Key="HistoryOpen">
+            <DoubleAnimation Storyboard.TargetName="HistoryOverlay" Storyboard.TargetProperty="Opacity"
+                             To="1" Duration="0:0:0.14" />
+            <DoubleAnimation Storyboard.TargetName="HistorySlide" Storyboard.TargetProperty="Y"
+                             To="0" Duration="0:0:0.22">
+                <DoubleAnimation.EasingFunction>
+                    <CubicEase EasingMode="EaseOut" />
+                </DoubleAnimation.EasingFunction>
+            </DoubleAnimation>
+        </Storyboard>
+
+        <Storyboard x:Key="HistoryClose">
+            <DoubleAnimation Storyboard.TargetName="HistoryOverlay" Storyboard.TargetProperty="Opacity"
+                             To="0" Duration="0:0:0.14" />
+            <DoubleAnimation Storyboard.TargetName="HistorySlide" Storyboard.TargetProperty="Y"
+                             To="18" Duration="0:0:0.14" />
+        </Storyboard>
+    </Window.Resources>
+
+    <!-- The window proper, with the history flyout laid over the whole of it. -->
+    <Grid>
+        <DockPanel>
+            <!-- Header banner -->
+            <Border DockPanel.Dock="Top" Background="{StaticResource BrandBrush}" Padding="0,14">
+                <StackPanel Orientation="Horizontal" Margin="22,0" FlowDirection="RightToLeft">
+                    <!-- The logo artwork has an opaque white/gear background, so it sits
+                         on a white badge instead of reading as a bare box on the blue banner. -->
+                    <Border Background="White" CornerRadius="8" Padding="7,5" VerticalAlignment="Center">
+                        <Image Source="Assets/logo.png" Height="40" Stretch="Uniform"
+                               RenderOptions.BitmapScalingMode="HighQuality" />
+                    </Border>
+                    <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
+                        <TextBlock Text="پارس سولفیت شیمیایی" FontSize="19" FontWeight="Bold"
+                                   Foreground="White" TextWrapping="Wrap" />
+                        <TextBlock Text="ساخت اتیکت محصول" FontSize="13" Margin="0,3,0,0"
+                                   Foreground="{StaticResource BrandTintBrush}" TextWrapping="Wrap" />
+                    </StackPanel>
                 </StackPanel>
-            </StackPanel>
-        </Border>
+            </Border>
 
-        <!-- Action bar. Column widths mirror the content grid below (fields
-             sidebar | gap | preview), so centering the controls in the last
-             column lines them up under the preview panel specifically. Both
-             groups sit in row 0 only, so they share one row height and stay
-             vertically aligned; the status message gets its own row below so
-             it can't push either group out of line. -->
-        <Border DockPanel.Dock="Bottom" Background="{StaticResource CardBrush}"
-                BorderBrush="#E2E8F0" BorderThickness="0,1,0,0" Padding="18,10">
-            <Grid FlowDirection="RightToLeft">
+            <!-- Action bar. Column widths mirror the content grid below (fields
+                 sidebar | gap | preview), so centering the controls in the last
+                 column lines them up under the preview panel specifically. Every
+                 group sits in the one row, so they all share its height and stay
+                 vertically aligned; what a print or an export has to say goes to
+                 the status island over the preview instead of into this bar. -->
+            <Border DockPanel.Dock="Bottom" Background="{StaticResource CardBrush}"
+                    BorderBrush="#E2E8F0" BorderThickness="0,1,0,0" Padding="18,10">
+                <Grid FlowDirection="RightToLeft">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="400" />
+                        <ColumnDefinition Width="14" />
+                        <ColumnDefinition Width="*" MinWidth="240" />
+                        <!-- The history button's own column, at the far physical left
+                             of the bar. Its own rather than shared with the preview
+                             controls, so it stays in the corner it opens out of and
+                             can never end up under them on a narrow window. -->
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!-- No explicit HorizontalAlignment: a Stretch-default StackPanel
+                         packs its children from the RTL start, which is what actually
+                         puts them flush against the physical right edge of the column
+                         (an explicit Right alignment here was pinning the panel's own
+                         un-stretched bounds to the wrong side instead). -->
+                    <StackPanel Grid.Row="0" Grid.Column="0" Orientation="Horizontal"
+                                VerticalAlignment="Center">
+                        <Button Content="چاپ اتیکت" FontSize="15" FontWeight="Bold" Padding="24,11" Margin="0"
+                                TabIndex="34" IsDefault="True" Click="Print_Click" />
+                        <Button Content="خروجی PDF" FontSize="15" FontWeight="Bold" Padding="20,11" Margin="10,0,0,0"
+                                TabIndex="35" Style="{StaticResource SecondaryButton}" Click="ExportPdf_Click" />
+
+                        <!-- In the buttons' own group, straight after the PDF one:
+                             anywhere else in the bar and the empty tail of this
+                             fixed-width column opens a gap between them. The panel
+                             packs from the right-to-left start, so this margin is
+                             the space to the button beside it, and the little the
+                             three of them run past 400px spills into the gutter
+                             rather than crowding anything. -->
+                        <ToggleButton x:Name="CutGuidesBox" TabIndex="33" IsChecked="True"
+                                      VerticalAlignment="Center" Margin="16,0,0,0"
+                                      Style="{StaticResource ToggleSwitch}"
+                                      Content="چاپ خطوط برش"
+                                      Checked="Field_Changed" Unchecked="Field_Changed" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal"
+                                HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <!-- One pill: −, the number and % all sit inside a single
+                             bordered track instead of four separate boxes. -->
+                        <Border Style="{StaticResource SegmentTrack}" VerticalAlignment="Center" ClipToBounds="True">
+                            <StackPanel Orientation="Horizontal">
+                                <Button x:Name="ZoomOutButton" Content="−" TabIndex="30"
+                                        Style="{StaticResource PillButton}" Click="ZoomOut_Click" />
+                                <Border Width="1" Background="{StaticResource BorderBrushColor}" Margin="0,7" />
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0">
+                                    <TextBlock Text="%" VerticalAlignment="Center" FontSize="13" Margin="0,0,2,0"
+                                               Foreground="{StaticResource TextSecondaryBrush}" />
+                                    <TextBox x:Name="ZoomLevelBox" TabIndex="31" Width="34" MinHeight="0"
+                                             FontSize="14" FontWeight="Bold" Padding="0" Margin="0"
+                                             BorderThickness="0" Background="Transparent" MaxLength="3"
+                                             TextAlignment="Right" VerticalContentAlignment="Center"
+                                             FlowDirection="LeftToRight"
+                                             PreviewTextInput="DigitsOnly_PreviewTextInput"
+                                             TextChanged="ZoomLevelBox_TextChanged" LostFocus="ZoomLevelBox_LostFocus" />
+                                </StackPanel>
+                                <Border Width="1" Background="{StaticResource BorderBrushColor}" Margin="0,7" />
+                                <Button x:Name="ZoomInButton" Content="+" TabIndex="32"
+                                        Style="{StaticResource PillButton}" Click="ZoomIn_Click" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Width="1" Background="{StaticResource BorderBrushColor}" Margin="14,2" />
+
+                        <Button x:Name="PreviousPageButton" Content="قبلی" TabIndex="28" FontSize="12"
+                                Padding="12,5" Margin="0" VerticalAlignment="Center"
+                                Style="{StaticResource SecondaryButton}"
+                                Click="PreviousPage_Click" />
+                        <TextBlock x:Name="PageIndicatorText" VerticalAlignment="Center" Margin="10,0"
+                                   FontSize="13" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}" />
+                        <Button x:Name="NextPageButton" Content="بعدی" TabIndex="29" FontSize="12"
+                                Padding="12,5" Margin="0" VerticalAlignment="Center"
+                                Style="{StaticResource SecondaryButton}"
+                                Click="NextPage_Click" />
+
+                        <Border Width="1" Background="{StaticResource BorderBrushColor}" Margin="14,2" />
+
+                        <!-- Which paper to load. The preview is tinted to match, but the
+                             sheets print white — the colour is the stock's. -->
+                        <Border x:Name="PaperNoticeBorder" CornerRadius="8" Padding="14,9" VerticalAlignment="Center"
+                                BorderBrush="{StaticResource BorderBrushColor}" BorderThickness="1"
+                                FlowDirection="RightToLeft">
+                            <TextBlock x:Name="PaperNoticeText" FontSize="13" FontWeight="Bold"
+                                       TextAlignment="Center" TextWrapping="Wrap"
+                                       Foreground="{StaticResource TextPrimaryBrush}" />
+                        </Border>
+                    </StackPanel>
+
+                    <!-- Bottom corner of the window: the runs already printed. The
+                         margin is on the logical left, which in this right-to-left
+                         bar is the gap to the preview controls beside it. -->
+                    <Button x:Name="HistoryButton" Grid.Row="0" Grid.Column="3" TabIndex="36"
+                            Margin="14,0,0,0" VerticalAlignment="Center"
+                            Style="{StaticResource IconButton}"
+                            ToolTip="تاریخچه چاپ" Click="History_Click">
+                        <!-- The glyph as its own TextBlock, not as the button's
+                             string Content: a plain string is rendered through an
+                             AccessText, whose inner TextBlock picks up the app's
+                             implicit Persian font and draws the icon as a box. -->
+                        <TextBlock Text="&#xE81C;" FontFamily="Segoe MDL2 Assets" FontSize="17" />
+                    </Button>
+                </Grid>
+            </Border>
+
+            <Grid FlowDirection="RightToLeft" Margin="18,18,18,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="400" />
                     <ColumnDefinition Width="14" />
                     <ColumnDefinition Width="*" MinWidth="240" />
                 </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
 
-                <!-- No explicit HorizontalAlignment: a Stretch-default StackPanel
-                     packs its children from the RTL start, which is what actually
-                     puts them flush against the physical right edge of the column
-                     (an explicit Right alignment here was pinning the panel's own
-                     un-stretched bounds to the wrong side instead). -->
-                <StackPanel Grid.Row="0" Grid.Column="0" Orientation="Horizontal"
-                            VerticalAlignment="Center">
-                    <Button Content="چاپ اتیکت" FontSize="15" FontWeight="Bold" Padding="24,11" Margin="0"
-                            TabIndex="30" IsDefault="True" Click="Print_Click" />
-                    <Button Content="خروجی PDF" FontSize="15" FontWeight="Bold" Padding="20,11" Margin="10,0,0,0"
-                            TabIndex="31" Style="{StaticResource SecondaryButton}" Click="ExportPdf_Click" />
-                </StackPanel>
+                <!-- Fields -->
+                <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="نوع اتیکت" Style="{StaticResource SectionTitle}" />
 
-                <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal"
-                            HorizontalAlignment="Center" VerticalAlignment="Center">
-                    <!-- One pill: −, the number and % all sit inside a single
-                         bordered track instead of four separate boxes. -->
-                    <Border Style="{StaticResource SegmentTrack}" VerticalAlignment="Center" ClipToBounds="True">
-                        <StackPanel Orientation="Horizontal">
-                            <Button x:Name="ZoomOutButton" Content="−" TabIndex="26"
-                                    Style="{StaticResource PillButton}" Click="ZoomOut_Click" />
-                            <Border Width="1" Background="{StaticResource BorderBrushColor}" Margin="0,7" />
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0">
-                                <TextBlock Text="%" VerticalAlignment="Center" FontSize="13" Margin="0,0,2,0"
-                                           Foreground="{StaticResource TextSecondaryBrush}" />
-                                <TextBox x:Name="ZoomLevelBox" TabIndex="27" Width="34" MinHeight="0"
-                                         FontSize="14" FontWeight="Bold" Padding="0" Margin="0"
-                                         BorderThickness="0" Background="Transparent" MaxLength="3"
-                                         TextAlignment="Right" VerticalContentAlignment="Center"
-                                         FlowDirection="LeftToRight"
-                                         PreviewTextInput="DigitsOnly_PreviewTextInput"
-                                         TextChanged="ZoomLevelBox_TextChanged" LostFocus="ZoomLevelBox_LostFocus" />
+                                <Border Style="{StaticResource SegmentTrack}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <!-- Column 0 renders rightmost here, so «شماره جامبو»
+                                                 sits on the right as the first choice. -->
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <RadioButton x:Name="JumboKindButton" Grid.Column="0" TabIndex="1"
+                                                     GroupName="TagKind" IsChecked="True" Padding="10,9"
+                                                     FontWeight="Bold" Style="{StaticResource SegmentButton}"
+                                                     Content="شماره جامبو" Checked="TagKind_Changed" />
+                                        <RadioButton x:Name="ListKindButton" Grid.Column="1" TabIndex="2"
+                                                     GroupName="TagKind" Padding="10,9"
+                                                     FontWeight="Bold" Style="{StaticResource SegmentButton}"
+                                                     Content="لیست" Checked="TagKind_Changed" />
+                                    </Grid>
+                                </Border>
                             </StackPanel>
-                            <Border Width="1" Background="{StaticResource BorderBrushColor}" Margin="0,7" />
-                            <Button x:Name="ZoomInButton" Content="+" TabIndex="28"
-                                    Style="{StaticResource PillButton}" Click="ZoomIn_Click" />
-                        </StackPanel>
-                    </Border>
+                        </Border>
 
-                    <Border Width="1" Background="{StaticResource BorderBrushColor}" Margin="14,2" />
+                        <!-- The plain list tag: one typed line, repeated down the sheet. -->
+                        <Border x:Name="ListFieldsCard" Style="{StaticResource Card}" Visibility="Collapsed">
+                            <StackPanel>
+                                <TextBlock Text="مشخصات لیست" Style="{StaticResource SectionTitle}" />
 
-                    <Button x:Name="PreviousPageButton" Content="قبلی" TabIndex="24" FontSize="12"
-                            Padding="12,5" Margin="0" VerticalAlignment="Center"
-                            Style="{StaticResource SecondaryButton}"
-                            Click="PreviousPage_Click" />
-                    <TextBlock x:Name="PageIndicatorText" VerticalAlignment="Center" Margin="10,0"
-                               FontSize="13" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}" />
-                    <Button x:Name="NextPageButton" Content="بعدی" TabIndex="25" FontSize="12"
-                            Padding="12,5" Margin="0" VerticalAlignment="Center"
-                            Style="{StaticResource SecondaryButton}"
-                            Click="NextPage_Click" />
-
-                    <Border Width="1" Background="{StaticResource BorderBrushColor}" Margin="14,2" />
-
-                    <!-- Which paper to load. The preview is tinted to match, but the
-                         sheets print white — the colour is the stock's. -->
-                    <Border x:Name="PaperNoticeBorder" CornerRadius="8" Padding="14,9" VerticalAlignment="Center"
-                            BorderBrush="{StaticResource BorderBrushColor}" BorderThickness="1"
-                            FlowDirection="RightToLeft">
-                        <TextBlock x:Name="PaperNoticeText" FontSize="13" FontWeight="Bold"
-                                   TextAlignment="Center" TextWrapping="Wrap"
-                                   Foreground="{StaticResource TextPrimaryBrush}" />
-                    </Border>
-                </StackPanel>
-
-                <TextBlock x:Name="StatusText" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3"
-                           HorizontalAlignment="Center" Margin="0,8,0,0" Visibility="Collapsed"
-                           TextWrapping="Wrap" TextAlignment="Center" FontSize="12"
-                           Foreground="{StaticResource TextSecondaryBrush}" />
-            </Grid>
-        </Border>
-
-        <Grid FlowDirection="RightToLeft" Margin="18,18,18,0">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="400" />
-                <ColumnDefinition Width="14" />
-                <ColumnDefinition Width="*" MinWidth="240" />
-            </Grid.ColumnDefinitions>
-
-            <!-- Fields -->
-            <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                <StackPanel>
-                    <Border Style="{StaticResource Card}">
-                        <StackPanel>
-                            <TextBlock Text="نوع اتیکت" Style="{StaticResource SectionTitle}" />
-
-                            <Border Style="{StaticResource SegmentTrack}">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <!-- Column 0 renders rightmost here, so «شماره جامبو»
-                                             sits on the right as the first choice. -->
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <RadioButton x:Name="JumboKindButton" Grid.Column="0" TabIndex="1"
-                                                 GroupName="TagKind" IsChecked="True" Padding="10,9"
-                                                 FontWeight="Bold" Style="{StaticResource SegmentButton}"
-                                                 Content="شماره جامبو" Checked="TagKind_Changed" />
-                                    <RadioButton x:Name="ListKindButton" Grid.Column="1" TabIndex="2"
-                                                 GroupName="TagKind" Padding="10,9"
-                                                 FontWeight="Bold" Style="{StaticResource SegmentButton}"
-                                                 Content="لیست" Checked="TagKind_Changed" />
-                                </Grid>
-                            </Border>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- The plain list tag: one typed line, repeated down the sheet. -->
-                    <Border x:Name="ListFieldsCard" Style="{StaticResource Card}" Visibility="Collapsed">
-                        <StackPanel>
-                            <TextBlock Text="مشخصات لیست" Style="{StaticResource SectionTitle}" />
-
-                            <Label Content="تعداد خطوط اتیکت" />
-                            <Border Style="{StaticResource SegmentTrack}" Margin="0,0,0,14">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <RadioButton x:Name="OneLineButton" Grid.Column="0" TabIndex="3"
-                                                 GroupName="ListLines" IsChecked="True" Padding="8,7"
-                                                 Style="{StaticResource SegmentButton}"
-                                                 Content="یک خط" Checked="ListLineCount_Changed" />
-                                    <RadioButton x:Name="TwoLineButton" Grid.Column="1" TabIndex="4"
-                                                 GroupName="ListLines" Padding="8,7"
-                                                 Style="{StaticResource SegmentButton}"
-                                                 Content="دو خط" Checked="ListLineCount_Changed" />
-                                    <RadioButton x:Name="ThreeLineButton" Grid.Column="2" TabIndex="5"
-                                                 GroupName="ListLines" Padding="8,7"
-                                                 Style="{StaticResource SegmentButton}"
-                                                 Content="سه خط" Checked="ListLineCount_Changed" />
-                                </Grid>
-                            </Border>
-
-                            <!-- The same font the شماره جامبو boxes use. -->
-                            <Label x:Name="ListLine1Label" Content="خط اول" />
-                            <TextBox x:Name="ListLine1Box" TabIndex="6" MaxLength="40"
-                                     FontFamily="Segoe UI,Tahoma,Arial" TextChanged="Field_Changed" />
-
-                            <Label x:Name="ListLine2Label" Content="خط دوم" Visibility="Collapsed" />
-                            <TextBox x:Name="ListLine2Box" TabIndex="7" MaxLength="40"
-                                     FontFamily="Segoe UI,Tahoma,Arial" Visibility="Collapsed"
-                                     TextChanged="Field_Changed" />
-
-                            <Label x:Name="ListLine3Label" Content="خط سوم" Visibility="Collapsed" />
-                            <TextBox x:Name="ListLine3Box" TabIndex="8" MaxLength="40"
-                                     FontFamily="Segoe UI,Tahoma,Arial" Visibility="Collapsed"
-                                     TextChanged="Field_Changed" />
-
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="10" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0">
-                                    <Label Content="تعداد خطوط در برگ" />
-                                    <ComboBox x:Name="LinesPerSheetBox" TabIndex="9"
-                                              FontFamily="Segoe UI,Tahoma,Arial" FlowDirection="LeftToRight"
-                                              SelectionChanged="Field_Changed" />
-                                </StackPanel>
-                                <StackPanel Grid.Column="2">
-                                    <Label Content="تعداد برگ" />
-                                    <TextBox x:Name="SheetCountBox" TabIndex="10" MaxLength="2"
-                                             FontFamily="Segoe UI,Tahoma,Arial" FlowDirection="LeftToRight"
-                                             PreviewTextInput="DigitsOnly_PreviewTextInput" TextChanged="Field_Changed" />
-                                </StackPanel>
-                            </Grid>
-
-                            <Border Background="{StaticResource BrandLightBrush}" CornerRadius="8" Padding="10,8"
-                                    BorderBrush="{StaticResource BorderBrushColor}" BorderThickness="1">
-                                <TextBlock x:Name="ListSummaryText" TextWrapping="Wrap" FontSize="12.5"
-                                           Foreground="{StaticResource BrandDarkBrush}" />
-                            </Border>
-                        </StackPanel>
-                    </Border>
-
-                    <Border x:Name="JumboFieldsCard" Style="{StaticResource Card}">
-                        <StackPanel>
-                            <TextBlock Text="مشخصات اتیکت" Style="{StaticResource SectionTitle}" />
-
-                            <!-- Latin font on every field that prints in Times New Roman, so
-                                 the form shows exactly what the tag will show. The Persian
-                                 "B" families draw ASCII digits as Persian ones. -->
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="10" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0">
-                                    <Label Content="کد کالا" />
-                                    <TextBox x:Name="ProductCodeBox" TabIndex="11"
-                                             FontFamily="Segoe UI,Tahoma,Arial" FlowDirection="LeftToRight"
-                                             TextChanged="Field_Changed" />
-                                </StackPanel>
-                                <StackPanel Grid.Column="2">
-                                    <Label Content="Lab.No" />
-                                    <TextBox x:Name="LabNoBox" TabIndex="12" MaxLength="6"
-                                             FontFamily="Segoe UI,Tahoma,Arial" FlowDirection="LeftToRight"
-                                             PreviewTextInput="DigitsOnly_PreviewTextInput" TextChanged="Field_Changed" />
-                                </StackPanel>
-                            </Grid>
-
-                            <Grid Margin="0,14,0,0">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="10" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0">
-                                    <Label Content="تاریخ (ماه/روز)" />
-                                    <TextBox x:Name="DateBox" TabIndex="13" MaxLength="5"
-                                             FontFamily="Segoe UI,Tahoma,Arial" FlowDirection="LeftToRight"
-                                             TextChanged="Field_Changed" />
-                                </StackPanel>
-                                <StackPanel Grid.Column="2">
-                                    <Label Content="شیفت" />
-                                    <!-- The Persian "B" font families draw ASCII digits as
-                                         Persian ones (same quirk as the other Latin fields),
-                                         and that would otherwise win over the ComboBox's own
-                                         FontFamily for the item text specifically — so the
-                                         item template pins it explicitly. -->
-                                    <ComboBox x:Name="ShiftBox" TabIndex="14"
-                                              FontFamily="Segoe UI,Tahoma,Arial" FlowDirection="LeftToRight"
-                                              SelectionChanged="Field_Changed">
-                                        <ComboBox.ItemTemplate>
-                                            <DataTemplate>
-                                                <TextBlock Text="{Binding}" FontFamily="Segoe UI,Tahoma,Arial"
-                                                           FlowDirection="LeftToRight" />
-                                            </DataTemplate>
-                                        </ComboBox.ItemTemplate>
-                                    </ComboBox>
-                                </StackPanel>
-                            </Grid>
-
-                            <Grid Margin="0,14,0,0">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="10" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0">
-                                    <Label Content="شماره شروع" />
-                                    <TextBox x:Name="FirstNumberBox" TabIndex="15" MaxLength="2"
-                                             FontFamily="Segoe UI,Tahoma,Arial" FlowDirection="LeftToRight"
-                                             PreviewTextInput="DigitsOnly_PreviewTextInput" TextChanged="Field_Changed" />
-                                </StackPanel>
-                                <StackPanel Grid.Column="2">
-                                    <Label Content="تعداد شماره" />
-                                    <TextBox x:Name="CountBox" TabIndex="16" MaxLength="3"
-                                             FontFamily="Segoe UI,Tahoma,Arial" FlowDirection="LeftToRight"
-                                             PreviewTextInput="DigitsOnly_PreviewTextInput" TextChanged="Field_Changed" />
-                                </StackPanel>
-                            </Grid>
-
-                            <CheckBox x:Name="RepeatNumberBox" TabIndex="17" IsChecked="True" Margin="2,0,0,14"
-                                      VerticalContentAlignment="Center"
-                                      Checked="Field_Changed" Unchecked="Field_Changed">
-                                <TextBlock Text="تکرار شماره در هر سطر (۱ ۱ / ۲ ۲) — دو اتیکت برای هر شماره"
-                                           TextWrapping="Wrap" FontSize="13" Margin="6,0,0,0" />
-                            </CheckBox>
-
-                            <Border Background="{StaticResource BrandLightBrush}" CornerRadius="8" Padding="10,8"
-                                    BorderBrush="{StaticResource BorderBrushColor}" BorderThickness="1">
-                                <TextBlock x:Name="RunSummaryText" TextWrapping="Wrap" FontSize="12.5"
-                                           Foreground="{StaticResource BrandDarkBrush}" />
-                            </Border>
-                        </StackPanel>
-                    </Border>
-
-                    <Border x:Name="CommentCard" Style="{StaticResource Card}">
-                        <StackPanel>
-                            <TextBlock Text="توضیحات اتیکت" Style="{StaticResource SectionTitle}" />
-
-                            <ToggleButton x:Name="IncludeCommentBox" TabIndex="18" Margin="2,0,0,16"
-                                          Style="{StaticResource ToggleSwitch}"
-                                          Content="چاپ توضیحات"
-                                          Checked="Field_Changed" Unchecked="Field_Changed" />
-
-                            <!-- Both notes belong to the comment, so they follow the
-                                 switch that decides whether there is one at all. -->
-                            <StackPanel IsEnabled="{Binding IsChecked, ElementName=IncludeCommentBox}">
-                                <StackPanel.Style>
-                                    <Style TargetType="StackPanel">
-                                        <Style.Triggers>
-                                            <Trigger Property="IsEnabled" Value="False">
-                                                <Setter Property="Opacity" Value="0.45" />
-                                            </Trigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </StackPanel.Style>
-
-                                <Label Content="دانه رنگی و نیدل" />
-                                <!-- One row, four columns. The two short options (no
-                                     needle) stay on one line; the two با/بدون + نیدل
-                                     options are the only ones split onto a second line
-                                     (leading dash), since they're the ones too long for
-                                     a quarter-width column. Labels come from
-                                     TagSheetSpec, so a button cannot offer a wording the
-                                     tag would not print. -->
+                                <Label Content="تعداد خطوط اتیکت" />
                                 <Border Style="{StaticResource SegmentTrack}" Margin="0,0,0,14">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
-                                        <RadioButton x:Name="NoGranuleButton" Grid.Column="0" TabIndex="19"
-                                                     GroupName="Granule" IsChecked="True" Padding="6,8"
+                                        <RadioButton x:Name="OneLineButton" Grid.Column="0" TabIndex="3"
+                                                     GroupName="ListLines" IsChecked="True" Padding="8,7"
                                                      Style="{StaticResource SegmentButton}"
-                                                     Checked="Field_Changed" />
-                                        <RadioButton x:Name="NoGranuleNeedleButton" Grid.Column="1" TabIndex="20"
-                                                     GroupName="Granule" Padding="6,8"
+                                                     Content="یک خط" Checked="ListLineCount_Changed" />
+                                        <RadioButton x:Name="TwoLineButton" Grid.Column="1" TabIndex="4"
+                                                     GroupName="ListLines" Padding="8,7"
                                                      Style="{StaticResource SegmentButton}"
-                                                     Checked="Field_Changed" />
-                                        <RadioButton x:Name="GranuleButton" Grid.Column="2" TabIndex="21"
-                                                     GroupName="Granule" Padding="6,8"
+                                                     Content="دو خط" Checked="ListLineCount_Changed" />
+                                        <RadioButton x:Name="ThreeLineButton" Grid.Column="2" TabIndex="5"
+                                                     GroupName="ListLines" Padding="8,7"
                                                      Style="{StaticResource SegmentButton}"
-                                                     Checked="Field_Changed" />
-                                        <RadioButton x:Name="GranuleNeedleButton" Grid.Column="3" TabIndex="22"
-                                                     GroupName="Granule" Padding="6,8"
-                                                     Style="{StaticResource SegmentButton}"
-                                                     Checked="Field_Changed" />
+                                                     Content="سه خط" Checked="ListLineCount_Changed" />
                                     </Grid>
                                 </Border>
 
-                                <Label Content="اسانس" />
-                                <ComboBox x:Name="FragranceBox" TabIndex="23" SelectionChanged="Field_Changed" />
+                                <!-- The same font the شماره جامبو boxes use. -->
+                                <Label x:Name="ListLine1Label" Content="خط اول" />
+                                <TextBox x:Name="ListLine1Box" TabIndex="6" MaxLength="40"
+                                         FontFamily="Segoe UI,Tahoma,Arial" TextChanged="Field_Changed" />
+
+                                <Label x:Name="ListLine2Label" Content="خط دوم" Visibility="Collapsed" />
+                                <TextBox x:Name="ListLine2Box" TabIndex="7" MaxLength="40"
+                                         FontFamily="Segoe UI,Tahoma,Arial" Visibility="Collapsed"
+                                         TextChanged="Field_Changed" />
+
+                                <Label x:Name="ListLine3Label" Content="خط سوم" Visibility="Collapsed" />
+                                <TextBox x:Name="ListLine3Box" TabIndex="8" MaxLength="40"
+                                         FontFamily="Segoe UI,Tahoma,Arial" Visibility="Collapsed"
+                                         TextChanged="Field_Changed" />
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="10" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <Label Content="تعداد خطوط در برگ" />
+                                        <ComboBox x:Name="LinesPerSheetBox" TabIndex="9"
+                                                  FontFamily="Segoe UI,Tahoma,Arial" FlowDirection="LeftToRight"
+                                                  SelectionChanged="Field_Changed" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <Label Content="تعداد برگ" />
+                                        <TextBox x:Name="SheetCountBox" TabIndex="10" MaxLength="2"
+                                                 FontFamily="Segoe UI,Tahoma,Arial" FlowDirection="LeftToRight"
+                                                 PreviewTextInput="DigitsOnly_PreviewTextInput" TextChanged="Field_Changed" />
+                                    </StackPanel>
+                                </Grid>
 
                                 <Border Background="{StaticResource BrandLightBrush}" CornerRadius="8" Padding="10,8"
                                         BorderBrush="{StaticResource BorderBrushColor}" BorderThickness="1">
-                                    <TextBlock x:Name="CommentPreviewText" TextWrapping="Wrap" FontSize="12.5"
+                                    <TextBlock x:Name="ListSummaryText" TextWrapping="Wrap" FontSize="12.5"
                                                Foreground="{StaticResource BrandDarkBrush}" />
                                 </Border>
                             </StackPanel>
-                        </StackPanel>
-                    </Border>
+                        </Border>
 
-                    <TextBlock x:Name="ValidationMessage" Foreground="{StaticResource ErrorBrush}" TextWrapping="Wrap"
-                               FontWeight="Bold" Margin="4,0,4,10" Visibility="Collapsed" />
-                </StackPanel>
-            </ScrollViewer>
+                        <Border x:Name="JumboFieldsCard" Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="مشخصات اتیکت" Style="{StaticResource SectionTitle}" />
 
-            <!-- Live preview of the exact sheet that gets printed. Its own controls
-                 (zoom, page nav, paper notice) live in the action bar at the bottom
-                 of the window, so this panel is the sheet and nothing else. -->
-            <Border Grid.Column="2" Background="#E2E8F0" CornerRadius="10" ClipToBounds="True">
-                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
-                    <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <!-- LayoutTransform (not RenderTransform) so the ScrollViewer
-                             measures the scaled size and keeps the sheet centred as
-                             the zoom level changes, instead of scaling from a fixed
-                             corner and drifting off-centre. -->
-                        <Grid.LayoutTransform>
-                            <ScaleTransform x:Name="PreviewScale2" />
-                        </Grid.LayoutTransform>
-                        <Border Margin="22">
-                            <Border.Effect>
-                                <DropShadowEffect Color="#0F172A" BlurRadius="22" ShadowDepth="4" Opacity="0.25" />
-                            </Border.Effect>
-                            <Grid>
-                                <controls:TagSheetPage x:Name="PreviewSheet" />
-                                <controls:ListSheetPage x:Name="PreviewListSheet" Visibility="Collapsed" />
+                                <!-- Latin font on every field that prints in Times New Roman, so
+                                     the form shows exactly what the tag will show. The Persian
+                                     "B" families draw ASCII digits as Persian ones. -->
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="10" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <Label Content="کد کالا" />
+                                        <TextBox x:Name="ProductCodeBox" TabIndex="11"
+                                                 FontFamily="Segoe UI,Tahoma,Arial" FlowDirection="LeftToRight"
+                                                 TextChanged="Field_Changed" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <Label Content="Lab.No" />
+                                        <TextBox x:Name="LabNoBox" TabIndex="12" MaxLength="6"
+                                                 FontFamily="Segoe UI,Tahoma,Arial" FlowDirection="LeftToRight"
+                                                 PreviewTextInput="DigitsOnly_PreviewTextInput" TextChanged="Field_Changed" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <Grid Margin="0,14,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="10" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <Label Content="تاریخ (ماه/روز)" />
+                                        <TextBox x:Name="DateBox" TabIndex="13" MaxLength="5"
+                                                 FontFamily="Segoe UI,Tahoma,Arial" FlowDirection="LeftToRight"
+                                                 TextChanged="Field_Changed" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <Label Content="شیفت" />
+                                        <!-- The Persian "B" font families draw ASCII digits as
+                                             Persian ones (same quirk as the other Latin fields),
+                                             and that would otherwise win over the ComboBox's own
+                                             FontFamily for the item text specifically — so the
+                                             item template pins it explicitly. -->
+                                        <ComboBox x:Name="ShiftBox" TabIndex="14"
+                                                  FontFamily="Segoe UI,Tahoma,Arial" FlowDirection="LeftToRight"
+                                                  SelectionChanged="Field_Changed">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding}" FontFamily="Segoe UI,Tahoma,Arial"
+                                                               FlowDirection="LeftToRight" />
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                    </StackPanel>
+                                </Grid>
+
+                                <!-- Siham packaging: the bag weight printed at the end of
+                                     the date/shift line. Two boxes, but a tag carries one
+                                     weight, so ticking one clears the other and neither
+                                     ticked prints none. Their labels come from
+                                     TagSheetSpec, so a box cannot offer a wording the tag
+                                     would not print. -->
+                                <StackPanel Margin="0,14,0,0">
+                                    <Label Content="بسته بندی سیهان" />
+                                    <StackPanel Orientation="Horizontal" Margin="2,0,0,0">
+                                        <CheckBox x:Name="ThreeKgBox" TabIndex="15"
+                                                  VerticalContentAlignment="Center"
+                                                  Checked="Weight_Checked" Unchecked="Field_Changed" />
+                                        <CheckBox x:Name="FiveKgBox" TabIndex="16" Margin="24,0,0,0"
+                                                  VerticalContentAlignment="Center"
+                                                  Checked="Weight_Checked" Unchecked="Field_Changed" />
+                                    </StackPanel>
+                                </StackPanel>
+                                <Grid Margin="0,14,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="10" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <Label Content="شماره شروع" />
+                                        <TextBox x:Name="FirstNumberBox" TabIndex="18" MaxLength="2"
+                                                 FontFamily="Segoe UI,Tahoma,Arial" FlowDirection="LeftToRight"
+                                                 PreviewTextInput="DigitsOnly_PreviewTextInput" TextChanged="Field_Changed" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <Label Content="تعداد شماره" />
+                                        <TextBox x:Name="CountBox" TabIndex="19" MaxLength="3"
+                                                 FontFamily="Segoe UI,Tahoma,Arial" FlowDirection="LeftToRight"
+                                                 PreviewTextInput="DigitsOnly_PreviewTextInput" TextChanged="Field_Changed" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <CheckBox x:Name="RepeatNumberBox" TabIndex="20" IsChecked="True" Margin="2,0,0,8"
+                                          VerticalContentAlignment="Center"
+                                          Checked="Field_Changed" Unchecked="Field_Changed">
+                                    <TextBlock Text="تکرار شماره در هر سطر (۱ ۱ / ۲ ۲) — دو اتیکت برای هر شماره"
+                                               TextWrapping="Wrap" FontSize="13" Margin="6,0,0,0" />
+                                </CheckBox>
+
+                                <!-- Works either way the numbers are repeated: with two
+                                     tags to a number the pair takes two neighbouring
+                                     places in the cut deck instead of one. -->
+                                <CheckBox x:Name="CutOrderBox" TabIndex="21" Margin="2,0,0,14"
+                                          VerticalContentAlignment="Center"
+                                          ToolTip="همهٔ برگ‌های این چاپ را به ترتیب روی هم بگذارید، یک‌جا از خط عمودی وسط ببرید، دستهٔ چپ را روی دستهٔ راست بگذارید و بعد دو برش افقی بزنید. سه دستهٔ به‌دست‌آمده را از بالا به پایین روی هم بگذارید: شماره‌ها پشت سر هم است."
+                                          Checked="Field_Changed" Unchecked="Field_Changed">
+                                    <TextBlock Text="چیدمان شماره‌ها بر اساس ترتیب برش — بعد از برش، اتیکت‌ها مرتب است"
+                                               TextWrapping="Wrap" FontSize="13" Margin="6,0,0,0" />
+                                </CheckBox>
+
+                                <Border Background="{StaticResource BrandLightBrush}" CornerRadius="8" Padding="10,8"
+                                        BorderBrush="{StaticResource BorderBrushColor}" BorderThickness="1">
+                                    <TextBlock x:Name="RunSummaryText" TextWrapping="Wrap" FontSize="12.5"
+                                               Foreground="{StaticResource BrandDarkBrush}" />
+                                </Border>
+                            </StackPanel>
+                        </Border>
+
+                        <Border x:Name="CommentCard" Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="توضیحات اتیکت" Style="{StaticResource SectionTitle}" />
+
+                                <ToggleButton x:Name="IncludeCommentBox" TabIndex="22" Margin="2,0,0,16"
+                                              Style="{StaticResource ToggleSwitch}"
+                                              Content="چاپ توضیحات"
+                                              Checked="Field_Changed" Unchecked="Field_Changed" />
+
+                                <!-- Both notes belong to the comment, so they follow the
+                                     switch that decides whether there is one at all. -->
+                                <StackPanel IsEnabled="{Binding IsChecked, ElementName=IncludeCommentBox}">
+                                    <StackPanel.Style>
+                                        <Style TargetType="StackPanel">
+                                            <Style.Triggers>
+                                                <Trigger Property="IsEnabled" Value="False">
+                                                    <Setter Property="Opacity" Value="0.45" />
+                                                </Trigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </StackPanel.Style>
+
+                                    <Label Content="دانه رنگی و نیدل" />
+                                    <!-- One row, four columns. The two short options (no
+                                         needle) stay on one line; the two با/بدون + نیدل
+                                         options are the only ones split onto a second line
+                                         (leading dash), since they're the ones too long for
+                                         a quarter-width column. Labels come from
+                                         TagSheetSpec, so a button cannot offer a wording the
+                                         tag would not print. -->
+                                    <Border Style="{StaticResource SegmentTrack}" Margin="0,0,0,14">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <RadioButton x:Name="NoGranuleButton" Grid.Column="0" TabIndex="23"
+                                                         GroupName="Granule" IsChecked="True" Padding="6,8"
+                                                         Style="{StaticResource SegmentButton}"
+                                                         Checked="Field_Changed" />
+                                            <RadioButton x:Name="NoGranuleNeedleButton" Grid.Column="1" TabIndex="24"
+                                                         GroupName="Granule" Padding="6,8"
+                                                         Style="{StaticResource SegmentButton}"
+                                                         Checked="Field_Changed" />
+                                            <RadioButton x:Name="GranuleButton" Grid.Column="2" TabIndex="25"
+                                                         GroupName="Granule" Padding="6,8"
+                                                         Style="{StaticResource SegmentButton}"
+                                                         Checked="Field_Changed" />
+                                            <RadioButton x:Name="GranuleNeedleButton" Grid.Column="3" TabIndex="26"
+                                                         GroupName="Granule" Padding="6,8"
+                                                         Style="{StaticResource SegmentButton}"
+                                                         Checked="Field_Changed" />
+                                        </Grid>
+                                    </Border>
+
+                                    <Label Content="اسانس" />
+                                    <ComboBox x:Name="FragranceBox" TabIndex="27" SelectionChanged="Field_Changed" />
+
+                                    <Border Background="{StaticResource BrandLightBrush}" CornerRadius="8" Padding="10,8"
+                                            BorderBrush="{StaticResource BorderBrushColor}" BorderThickness="1">
+                                        <TextBlock x:Name="CommentPreviewText" TextWrapping="Wrap" FontSize="12.5"
+                                                   Foreground="{StaticResource BrandDarkBrush}" />
+                                    </Border>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock x:Name="ValidationMessage" Foreground="{StaticResource ErrorBrush}" TextWrapping="Wrap"
+                                   FontWeight="Bold" Margin="4,0,4,10" Visibility="Collapsed" />
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- Live preview of the exact sheet that gets printed. Its own controls
+                     (zoom, page nav, paper notice) live in the action bar at the bottom
+                     of the window, so this panel is the sheet and nothing else. -->
+                <Border Grid.Column="2" Background="#E2E8F0" CornerRadius="10" ClipToBounds="True">
+                    <Grid>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+                            <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <!-- LayoutTransform (not RenderTransform) so the ScrollViewer
+                                     measures the scaled size and keeps the sheet centred as
+                                     the zoom level changes, instead of scaling from a fixed
+                                     corner and drifting off-centre. -->
+                                <Grid.LayoutTransform>
+                                    <ScaleTransform x:Name="PreviewScale2" />
+                                </Grid.LayoutTransform>
+                                <Border Margin="22">
+                                    <Border.Effect>
+                                        <DropShadowEffect Color="#0F172A" BlurRadius="22" ShadowDepth="4" Opacity="0.25" />
+                                    </Border.Effect>
+                                    <Grid>
+                                        <controls:TagSheetPage x:Name="PreviewSheet" />
+                                        <controls:ListSheetPage x:Name="PreviewListSheet" Visibility="Collapsed" />
+                                    </Grid>
+                                </Border>
                             </Grid>
+                        </ScrollViewer>
+
+                        <!-- Status island: what a print or an export just did, floating
+                             over the foot of the sheet and fading itself out again. It
+                             is the last child of the Grid, so it lies over the preview
+                             without taking any layout space from it — the sheet does
+                             not move when a message comes or goes. Hit-testing is off
+                             so it can never swallow a click meant for the preview. -->
+                        <Border x:Name="StatusToast" Visibility="Collapsed" Opacity="0"
+                                IsHitTestVisible="False" FlowDirection="RightToLeft"
+                                HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                                Margin="16,0,16,22" CornerRadius="22" Padding="18,11"
+                                Background="#F00F172A">
+                            <Border.RenderTransform>
+                                <TranslateTransform x:Name="StatusToastSlide" Y="14" />
+                            </Border.RenderTransform>
+                            <Border.Effect>
+                                <DropShadowEffect Color="#0F172A" BlurRadius="26" ShadowDepth="6" Opacity="0.4" />
+                            </Border.Effect>
+                            <StackPanel Orientation="Horizontal">
+                                <!-- Its own font: the Persian family has no check mark. -->
+                                <TextBlock Text="✓" FontFamily="Segoe UI Symbol,Segoe UI" FontWeight="Bold"
+                                           FontSize="14" VerticalAlignment="Center" Margin="0,0,9,0"
+                                           Foreground="{StaticResource BrandTintBrush}" />
+                                <TextBlock x:Name="StatusText" VerticalAlignment="Center" FontSize="13"
+                                           TextWrapping="Wrap" MaxWidth="460" Foreground="White" />
+                            </StackPanel>
                         </Border>
                     </Grid>
-                </ScrollViewer>
+                </Border>
+            </Grid>
+        </DockPanel>
+
+        <!-- History flyout: the last runs, rising out of the button in the corner
+             the way the start menu comes off the taskbar. It lies over the whole
+             window rather than taking a column of it, because it is opened for a
+             moment, read, and dismissed — the form underneath is where the work
+             is. Collapsed until it is asked for, so it costs nothing meanwhile. -->
+        <Grid x:Name="HistoryOverlay" Visibility="Collapsed" Opacity="0">
+            <!-- Takes the window back a step so the panel is the thing being
+                 read, and catches the click anywhere outside that dismisses it. -->
+            <Border Background="#26000000" MouseLeftButtonDown="HistoryScrim_MouseLeftButtonDown" />
+
+            <!-- Bottom-left, clear of the action bar, so it opens out of its own
+                 button. Width is fixed: a run's line reads as a line, not as a
+                 paragraph re-wrapped every time the window is resized. -->
+            <Border x:Name="HistoryPanel" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                    Margin="18,18,18,74" Width="442" MaxHeight="540"
+                    FlowDirection="RightToLeft"
+                    Background="{StaticResource CardBrush}" CornerRadius="14"
+                    BorderBrush="#E2E8F0" BorderThickness="1">
+                <Border.RenderTransform>
+                    <TranslateTransform x:Name="HistorySlide" Y="18" />
+                </Border.RenderTransform>
+                <Border.Effect>
+                    <DropShadowEffect Color="#0F172A" BlurRadius="30" ShadowDepth="8" Opacity="0.3" />
+                </Border.Effect>
+
+                <DockPanel>
+                    <Border DockPanel.Dock="Top" Background="{StaticResource BrandLightBrush}"
+                            CornerRadius="13,13,0,0" Padding="16,12"
+                            BorderBrush="#E2E8F0" BorderThickness="0,0,0,1">
+                        <Grid>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE81C;" FontFamily="Segoe MDL2 Assets" FontSize="15"
+                                           VerticalAlignment="Center" Foreground="{StaticResource BrandBrush}" />
+                                <TextBlock Text="تاریخچه چاپ" FontSize="15" FontWeight="Bold"
+                                           Margin="9,0,0,0" VerticalAlignment="Center"
+                                           Foreground="{StaticResource BrandDarkBrush}" />
+                            </StackPanel>
+                            <!-- Right in a right-to-left panel is the physical left. -->
+                            <TextBlock x:Name="HistoryCountText" HorizontalAlignment="Right"
+                                       VerticalAlignment="Center" FontSize="12"
+                                       Foreground="{StaticResource TextSecondaryBrush}" />
+                        </Grid>
+                    </Border>
+
+                    <!-- The foot of the panel, in one of two states. Asking to
+                         clear the history turns the strip itself into the
+                         question rather than throwing a system dialog over the
+                         window: the panel keeps the look of the app, and the
+                         list being spoken about stays in sight behind it. -->
+                    <Border DockPanel.Dock="Bottom" Padding="12,9"
+                            BorderBrush="#E2E8F0" BorderThickness="0,1,0,0">
+                        <Grid>
+                            <Grid x:Name="HistoryFooter">
+                                <TextBlock Text="برای بازگرداندن یک چاپ، روی آن کلیک کنید"
+                                           FontSize="12" VerticalAlignment="Center" Margin="5,0,0,0"
+                                           Foreground="{StaticResource TextSecondaryBrush}" />
+                                <Button x:Name="ClearHistoryButton" Content="پاک کردن" FontSize="12"
+                                        Padding="11,6" HorizontalAlignment="Right"
+                                        Style="{StaticResource SecondaryButton}" Click="ClearHistory_Click" />
+                            </Grid>
+
+                            <Grid x:Name="HistoryConfirm" Visibility="Collapsed">
+                                <TextBlock Text="کل تاریخچه پاک شود؟" FontSize="12.5" FontWeight="Bold"
+                                           VerticalAlignment="Center" Margin="5,0,0,0"
+                                           Foreground="{StaticResource TextPrimaryBrush}" />
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <Button Content="پاک شود" FontSize="12" Padding="11,6" Margin="0"
+                                            Style="{StaticResource DangerButton}"
+                                            Click="ClearHistoryConfirm_Click" />
+                                    <Button Content="انصراف" FontSize="12" Padding="11,6" Margin="6,0,0,0"
+                                            Style="{StaticResource SecondaryButton}"
+                                            Click="ClearHistoryCancel_Click" />
+                                </StackPanel>
+                            </Grid>
+                        </Grid>
+                    </Border>
+
+                    <Grid>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="8" Margin="0,4">
+                            <ItemsControl x:Name="HistoryList">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Style="{StaticResource HistoryRow}"
+                                                Tag="{Binding}" Click="HistoryRow_Click">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+
+                                                <Border Grid.Column="0" Width="34" Height="34" CornerRadius="17"
+                                                        Background="{StaticResource BrandTintBrush}"
+                                                        VerticalAlignment="Top" Margin="0,2,0,0">
+                                                    <TextBlock Text="{Binding OutputGlyph}"
+                                                               FontFamily="Segoe MDL2 Assets" FontSize="15"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                               Foreground="{StaticResource BrandDarkBrush}" />
+                                                </Border>
+
+                                                <StackPanel Grid.Column="1" Margin="11,0,0,0">
+                                                    <!-- A jumbo run is named by its product code, which
+                                                         prints in Latin — and the Persian families draw
+                                                         ASCII digits as Persian ones, so SLS-2600 would
+                                                         come back as SLS-۲۶۰۰ and no longer match the
+                                                         tag. A list run is named by its own Persian
+                                                         label and keeps the Persian font. -->
+                                                    <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="Bold"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               Foreground="{StaticResource TextPrimaryBrush}">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                                                <Setter Property="FontFamily" Value="Segoe UI,Tahoma,Arial" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsList}" Value="True">
+                                                                        <Setter Property="FontFamily" Value="{StaticResource PersianFont}" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                    <TextBlock Text="{Binding Detail}" FontSize="12" Margin="0,2,0,0"
+                                                               TextWrapping="Wrap"
+                                                               Foreground="{StaticResource TextSecondaryBrush}" />
+                                                    <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
+                                                        <Border Background="{StaticResource BrandLightBrush}"
+                                                                CornerRadius="5" Padding="6,2">
+                                                            <TextBlock Text="{Binding KindLabel}" FontSize="11"
+                                                                       Foreground="{StaticResource BrandDarkBrush}" />
+                                                        </Border>
+                                                        <Border Background="#F1F5F9" CornerRadius="5"
+                                                                Padding="6,2" Margin="5,0,0,0">
+                                                            <TextBlock Text="{Binding OutputLabel}" FontSize="11"
+                                                                       Foreground="{StaticResource TextSecondaryBrush}" />
+                                                        </Border>
+                                                        <TextBlock Text="{Binding When}" FontSize="11"
+                                                                   Margin="7,0,0,0" VerticalAlignment="Center"
+                                                                   Foreground="{StaticResource TextSecondaryBrush}" />
+                                                    </StackPanel>
+                                                </StackPanel>
+                                            </Grid>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+
+                        <TextBlock x:Name="HistoryEmptyText" Visibility="Collapsed"
+                                   Text="هنوز چاپی انجام نشده است. اولین چاپ یا خروجی PDF اینجا ثبت می‌شود."
+                                   TextWrapping="Wrap" TextAlignment="Center" FontSize="13"
+                                   Margin="30,34" VerticalAlignment="Center"
+                                   Foreground="{StaticResource TextSecondaryBrush}" />
+                    </Grid>
+                </DockPanel>
             </Border>
         </Grid>
-    </DockPanel>
+    </Grid>
 </Window>

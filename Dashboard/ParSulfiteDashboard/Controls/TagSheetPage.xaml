@@ -10,6 +10,20 @@
     <UserControl.Width>559.37</UserControl.Width>
     <UserControl.Height>793.70</UserControl.Height>
 
+    <UserControl.Resources>
+        <!-- Dashes to cut along: faint enough to stay out of the way of the tag
+             itself, dark enough to follow with a blade. Weighted for the
+             coloured stock rather than for white — a hairline grey that reads
+             cleanly on a white sheet all but disappears once the blue, pink or
+             yellow paper is in the tray, and it is on paper, not on screen,
+             that the line has a job to do. -->
+        <Style x:Key="CutGuide" TargetType="Line">
+            <Setter Property="Stroke" Value="#4B5563" />
+            <Setter Property="StrokeThickness" Value="0.9" />
+            <Setter Property="StrokeDashArray" Value="6 5" />
+        </Style>
+    </UserControl.Resources>
+
     <Grid Margin="26.46">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" />
@@ -22,6 +36,21 @@
             <RowDefinition Height="*" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
+
+        <!-- Cut guides, declared before the tags so the printing always sits over
+             them. Each is given the whole sheet's width or height and centred on
+             its cell, so it runs past the 7mm margin out to the paper's edge:
+             one down the middle of the gutter and one on each row boundary,
+             which is exactly what divides the sheet into its six tags. -->
+        <Line x:Name="ColumnCutGuide" Grid.Column="1" Grid.RowSpan="3" Style="{StaticResource CutGuide}"
+              X1="0" Y1="0" X2="0" Y2="793.70"
+              HorizontalAlignment="Center" VerticalAlignment="Center" />
+        <Line x:Name="FirstRowCutGuide" Grid.Row="0" Grid.ColumnSpan="3" Style="{StaticResource CutGuide}"
+              X1="0" Y1="0" X2="559.37" Y2="0"
+              HorizontalAlignment="Center" VerticalAlignment="Bottom" />
+        <Line x:Name="SecondRowCutGuide" Grid.Row="1" Grid.ColumnSpan="3" Style="{StaticResource CutGuide}"
+              X1="0" Y1="0" X2="559.37" Y2="0"
+              HorizontalAlignment="Center" VerticalAlignment="Bottom" />
 
         <controls:ProductTag x:Name="Tag0" Grid.Row="0" Grid.Column="0" />
         <controls:ProductTag x:Name="Tag1" Grid.Row="0" Grid.Column="2" />

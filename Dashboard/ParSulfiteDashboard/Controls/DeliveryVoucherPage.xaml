@@ -1,0 +1,240 @@
+<UserControl x:Class="ParSulfiteDashboard.Controls.DeliveryVoucherPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             FlowDirection="LeftToRight"
+             Background="White">
+    <!-- One printed voucher of the daily delivery report (form WAH-FO-21): A5
+         landscape (210x148mm) at 96dpi. The geometry is taken off the page the
+         workbook actually prints, so the preview and the paper line up — the
+         columns run left to right as the sheet's do, with ردیف on the far
+         right and Lab.No on the far left. -->
+    <UserControl.Width>793.70</UserControl.Width>
+    <UserControl.Height>559.37</UserControl.Height>
+
+    <UserControl.Resources>
+        <!-- The face the workbook prints its Persian in, so the preview reads
+             like the paper; the UI font stands in on a machine without it. -->
+        <FontFamily x:Key="FormFont">B Nazanin,Vazirmatn,Tahoma</FontFamily>
+
+        <!-- The sheet lays its columns out left to right, as the workbook
+             does, but its wording is Persian and reads right to left — without
+             this, a closing bracket or colon lands on the wrong end. -->
+        <Style x:Key="FormText" TargetType="TextBlock">
+            <Setter Property="FlowDirection" Value="RightToLeft" />
+            <Setter Property="FontFamily" Value="{StaticResource FormFont}" />
+            <Setter Property="Foreground" Value="Black" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="TextAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+        </Style>
+
+        <Style x:Key="SignatureLabel" TargetType="TextBlock" BasedOn="{StaticResource FormText}">
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+            <Setter Property="Margin" Value="0,9,0,0" />
+        </Style>
+
+        <!-- A cell written straight on the sheet. It reads as plain print until
+             the pointer or the caret is in it, so the preview still looks like
+             the page it stands for; the tint is screen only and never prints.
+             A cell with nothing to edit — an empty row, or the line still in
+             the form's own fields — is read-only and stays quiet. -->
+        <Style x:Key="EditableCell" TargetType="TextBox">
+            <Setter Property="FlowDirection" Value="RightToLeft" />
+            <Setter Property="FontFamily" Value="{StaticResource FormFont}" />
+            <Setter Property="Foreground" Value="Black" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="TextAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Cursor" Value="IBeam" />
+            <Style.Triggers>
+                <Trigger Property="IsReadOnly" Value="True">
+                    <Setter Property="Cursor" Value="Arrow" />
+                    <Setter Property="Focusable" Value="False" />
+                </Trigger>
+                <MultiTrigger>
+                    <MultiTrigger.Conditions>
+                        <Condition Property="IsReadOnly" Value="False" />
+                        <Condition Property="IsMouseOver" Value="True" />
+                    </MultiTrigger.Conditions>
+                    <Setter Property="Background" Value="#F1F5FF" />
+                </MultiTrigger>
+                <Trigger Property="IsKeyboardFocused" Value="True">
+                    <Setter Property="Background" Value="#DBEAFE" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Every cell carries its right and bottom rule; the form's outer border
+             closes the top and left, so no line is ever drawn twice. -->
+        <Style x:Key="Cell" TargetType="Border">
+            <Setter Property="BorderBrush" Value="Black" />
+            <Setter Property="BorderThickness" Value="0,0,1,1" />
+        </Style>
+
+        <!-- The two shapes the workbook floats over the header for شماره and
+             تاریخ. -->
+        <Style x:Key="HeaderBox" TargetType="Border">
+            <Setter Property="BorderBrush" Value="Black" />
+            <Setter Property="BorderThickness" Value="1.2" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Margin" Value="4,4,0,4" />
+        </Style>
+    </UserControl.Resources>
+
+    <Grid x:Name="Sheet" Margin="9.6,20,0,0" HorizontalAlignment="Left" VerticalAlignment="Top">
+        <!-- Column edges line up down the whole form: the header's three cells,
+             the table's five columns and the three signature boxes each take a
+             run of these. -->
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="150.6" />
+            <ColumnDefinition Width="86.5" />
+            <ColumnDefinition Width="103.3" />
+            <ColumnDefinition Width="80.9" />
+            <ColumnDefinition Width="80.1" />
+            <ColumnDefinition Width="59.3" />
+            <ColumnDefinition Width="158.6" />
+            <ColumnDefinition Width="50.5" />
+        </Grid.ColumnDefinitions>
+        <!-- Heights are the workbook's own, opened out to fill the page: the
+             block as Excel lays it out leaves the bottom fifth of the sheet
+             blank, so the spare height goes back into the rows — the rows grow,
+             the type does not stretch. -->
+        <Grid.RowDefinitions>
+            <RowDefinition Height="78" />
+            <RowDefinition Height="39" />
+            <RowDefinition Height="36.34" />
+            <RowDefinition Height="36.34" />
+            <RowDefinition Height="36.34" />
+            <RowDefinition Height="36.34" />
+            <RowDefinition Height="36.34" />
+            <RowDefinition Height="36.34" />
+            <RowDefinition Height="36.34" />
+            <RowDefinition Height="92" />
+            <RowDefinition Height="24" />
+            <RowDefinition Height="34" />
+        </Grid.RowDefinitions>
+
+        <!-- Header: letterhead, title, then شماره and تاریخ. -->
+        <Border Grid.Row="0" Grid.Column="0" Style="{StaticResource Cell}">
+            <Image Source="/Assets/report-logo.jpeg" Stretch="Uniform" Margin="10,6"
+                   RenderOptions.BitmapScalingMode="HighQuality" />
+        </Border>
+
+        <Border Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="5" Style="{StaticResource Cell}">
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock Style="{StaticResource FormText}">
+                    <Run Text="شرکت شیمیایی پارس سولفیت" FontSize="16" FontWeight="Bold" />
+                    <Run Text="(سهامی خاص)" FontSize="12" />
+                </TextBlock>
+                <TextBlock Style="{StaticResource FormText}" FontSize="13" Margin="0,8,0,0"
+                           Text="گزارش تحویل روزانه کالای ساخته شده از تولید به انبار" />
+            </StackPanel>
+        </Border>
+
+        <Border Grid.Row="0" Grid.Column="6" Grid.ColumnSpan="2" Style="{StaticResource Cell}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="132" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <!-- Left empty for the pen when the report has no شماره. -->
+                <Border Grid.Row="0" Grid.Column="0" Style="{StaticResource HeaderBox}">
+                    <TextBox x:Name="NumberText" Style="{StaticResource EditableCell}" FontSize="16" FontWeight="Bold"
+                             MaxLength="6" />
+                </Border>
+                <Border Grid.Row="1" Grid.Column="0" Style="{StaticResource HeaderBox}">
+                    <TextBox x:Name="DateText" Style="{StaticResource EditableCell}" FontSize="16" FontWeight="Bold"
+                             MaxLength="10" />
+                </Border>
+
+                <TextBlock Grid.Row="0" Grid.Column="1" Style="{StaticResource FormText}" FontSize="12.5" Text="شماره" />
+                <TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource FormText}" FontSize="12.5" Text="تاریخ" />
+            </Grid>
+        </Border>
+
+        <!-- Table header. -->
+        <Border Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" Style="{StaticResource Cell}">
+            <TextBlock Style="{StaticResource FormText}" FontFamily="Segoe UI,Tahoma,Arial"
+                       FlowDirection="LeftToRight" FontSize="12" Text="Lab.No" />
+        </Border>
+        <Border Grid.Row="1" Grid.Column="2" Style="{StaticResource Cell}">
+            <TextBlock Style="{StaticResource FormText}" FontWeight="Bold" Text="واحد" />
+        </Border>
+        <Border Grid.Row="1" Grid.Column="3" Style="{StaticResource Cell}">
+            <TextBlock Style="{StaticResource FormText}" FontWeight="Bold" Text="مقدار" />
+        </Border>
+        <Border Grid.Row="1" Grid.Column="4" Grid.ColumnSpan="3" Style="{StaticResource Cell}">
+            <TextBlock Style="{StaticResource FormText}" Text="شرح" />
+        </Border>
+        <Border Grid.Row="1" Grid.Column="7" Style="{StaticResource Cell}">
+            <TextBlock Style="{StaticResource FormText}" Text="ردیف" />
+        </Border>
+
+        <!-- The seven data lines are built in code-behind, into this row band. -->
+        <Grid x:Name="DataRows" Grid.Row="2" Grid.RowSpan="7" Grid.Column="0" Grid.ColumnSpan="8" />
+
+        <!-- Signature boxes: the labels only. The artwork goes on the layer
+             laid over the whole form, below. -->
+        <Border Grid.Row="9" Grid.Column="0" Grid.ColumnSpan="2" Style="{StaticResource Cell}">
+            <Grid>
+                <TextBlock Style="{StaticResource SignatureLabel}" Text="مسئول آزمایشگاه" />
+            </Grid>
+        </Border>
+        <Border Grid.Row="9" Grid.Column="2" Grid.ColumnSpan="3" Style="{StaticResource Cell}">
+            <Grid>
+                <TextBlock Style="{StaticResource SignatureLabel}" Text="تحویل گیرنده (انبار):" />
+            </Grid>
+        </Border>
+        <Border Grid.Row="9" Grid.Column="5" Grid.ColumnSpan="3" Style="{StaticResource Cell}">
+            <Grid>
+                <TextBlock Style="{StaticResource SignatureLabel}" Text="تحویل دهنده (تولید):" />
+            </Grid>
+        </Border>
+
+        <!-- The form's outline, from the header down to the signature boxes.
+             Declared after everything inside it so it is drawn on top: a
+             tinted row's fill would otherwise paint over its left edge. -->
+        <Border Grid.Row="0" Grid.RowSpan="10" Grid.Column="0" Grid.ColumnSpan="8"
+                BorderBrush="Black" BorderThickness="1,1,0,0" IsHitTestVisible="False" />
+
+        <!-- The signatures, over everything, like ink on the printed form: each
+             crosses its box's rules and label and runs out past the box the way
+             a real one does, which a box of its own could not let it do. Placed
+             in the sheet's own coordinates — the signature row starts at 371.38
+             — and matched by the anchors ExcelReportService writes. Transparent
+             artwork, so the rules and labels show through the strokes. -->
+        <Canvas Grid.Row="0" Grid.RowSpan="12" Grid.Column="0" Grid.ColumnSpan="8" IsHitTestVisible="False">
+            <Image x:Name="LabOfficerSignature" Canvas.Left="43" Canvas.Top="389" Width="180"
+                   Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
+            <Image x:Name="WarehouseReceiverSignature" Canvas.Left="238" Canvas.Top="383" Width="175"
+                   Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
+            <Image x:Name="ProductionDelivererSignature" Canvas.Left="534" Canvas.Top="371" Width="100"
+                   Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
+        </Canvas>
+
+        <!-- Under the form: which copy goes where, then the form's own
+             identity line. -->
+        <TextBlock Grid.Row="10" Grid.Column="4" Grid.ColumnSpan="4" Style="{StaticResource FormText}"
+                   FontSize="12.5" HorizontalAlignment="Right"
+                   Text="سفید(تولید) - صورتی (آزمایشگاه) - زرد (انبار)" />
+
+        <TextBlock Grid.Row="11" Grid.Column="0" Style="{StaticResource FormText}" FontSize="12.5"
+                   HorizontalAlignment="Left" Margin="18,0,0,0" Text="کد:WAH-FO-۲۱" />
+        <TextBlock Grid.Row="11" Grid.Column="2" Grid.ColumnSpan="3" Style="{StaticResource FormText}"
+                   FontSize="12.5" Text="تاریخ بازنگری: ۱۳۹۶/۱۰/۰۱" />
+        <TextBlock Grid.Row="11" Grid.Column="6" Style="{StaticResource FormText}" FontSize="12.5"
+                   HorizontalAlignment="Right" Text="شماره بازنگری: ۱" />
+    </Grid>
+</UserControl>

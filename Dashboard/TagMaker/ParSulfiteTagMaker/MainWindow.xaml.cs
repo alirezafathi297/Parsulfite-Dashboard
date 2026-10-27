@@ -8,6 +8,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
 using Microsoft.Win32;
 using ParSulfiteTagMaker.Controls;
 using ParSulfiteTagMaker.Models;
@@ -23,7 +25,7 @@ namespace ParSulfiteTagMaker;
 /// </summary>
 public partial class MainWindow : Window
 {
-    private readonly LastRunStore _runStore = new();
+    private readonly RunHistoryStore _runStore = new();
     private readonly PdfExportService _pdfService = new();
 
     /// <summary>
@@ -57,55 +59,98 @@ public partial class MainWindow : Window
         FragranceBox.SelectedIndex = 0;
 
         LabelGranuleOptions();
+        LabelWeightOptions();
 
-        ResumeFromLastRun();
+        PrepareHistoryFlyout();
 
+        // Everything from here on works on controls the XAML has finished
+        // building, so the change events they raise are safe to run.
         _isInitializing = false;
-        ApplyListLineCount();
-        ApplyKindVisibility();
-        RestoreLinesPerSheet();
-        RefreshPreview();
+
+        var last = _runStore.Last;
+        if (last is null) StartFresh();
+        else ApplyRun(last, continueNumbering: true);
     }
 
-    /// <summary>
-    /// Opens on the last run printed: its shared lines, its layout, and the next
-    /// unused number. Everything stays editable — this only saves the retyping
-    /// when a batch is continued the next day.
-    /// </summary>
-    private void ResumeFromLastRun()
+    /// <summary>The opening form on a machine that has never printed anything.</summary>
+    private void StartFresh()
     {
-        var last = _runStore.Last;
-
         _isPrefilling = true;
         try
         {
-            if (last is null)
-            {
-                DateBox.Text = PersianDate.FormatMonthDay(DateTime.Today);
-                FirstNumberBox.Text = "1";
-                CountBox.Text = TagSheetSpec.CellsPerPage.ToString();
-                SheetCountBox.Text = "1";
-                return;
-            }
-
-            ApplySharedLines(last);
-
-            // The number is a position within a batch, which the template keeps to
-            // at most two digits, so a run that ended at 99 starts over at 1.
-            var next = last.LastNumber + 1;
-            FirstNumberBox.Text = (next > TagSheetSpec.HighestNumber ? 1 : next).ToString();
-            CountBox.Text = Math.Max(last.Count, 1).ToString();
-            RepeatNumberBox.IsChecked = last.RepeatNumberAcrossRow;
-
-            ApplyListLines(last.ListLines);
-            SheetCountBox.Text = Math.Max(last.SheetCount, 1).ToString();
-            ListKindButton.IsChecked = last.Kind == TagKind.List;
-            JumboKindButton.IsChecked = last.Kind != TagKind.List;
+            DateBox.Text = PersianDate.FormatMonthDay(DateTime.Today);
+            FirstNumberBox.Text = "1";
+            CountBox.Text = TagSheetSpec.CellsPerPage.ToString();
+            SheetCountBox.Text = "1";
         }
         finally
         {
             _isPrefilling = false;
         }
+
+        ApplyFormLayout(ListSheetSpec.DefaultLinesPerSheet);
+    }
+
+    /// <summary>
+    /// Puts a recorded run back in the form — its shared lines, its layout and
+    /// its numbering. Everything stays editable; this only saves the retyping.
+    /// </summary>
+    /// <param name="continueNumbering">
+    /// Set when the app is opening on the last run printed, where what is wanted
+    /// is the next unused number. A run picked out of the history keeps the
+    /// numbers it was printed with, so it can go out again exactly as it was.
+    /// </param>
+    private void ApplyRun(TagRunRecord run, bool continueNumbering)
+    {
+        _isPrefilling = true;
+        try
+        {
+            ApplySharedLines(run);
+
+            FirstNumberBox.Text = FirstNumberFor(run, continueNumbering).ToString();
+            CountBox.Text = Math.Max(run.Count, 1).ToString();
+            RepeatNumberBox.IsChecked = run.RepeatNumberAcrossRow;
+            CutOrderBox.IsChecked = run.OrderForCutting;
+
+            ApplyListLines(run.ListLines);
+            SheetCountBox.Text = Math.Max(run.SheetCount, 1).ToString();
+            ListKindButton.IsChecked = run.Kind == TagKind.List;
+            JumboKindButton.IsChecked = run.Kind != TagKind.List;
+        }
+        finally
+        {
+            _isPrefilling = false;
+        }
+
+        ApplyFormLayout(run.LinesPerSheet);
+    }
+
+    private static int FirstNumberFor(TagRunRecord run, bool continueNumbering)
+    {
+        if (!continueNumbering) return Math.Max(run.FirstNumber, 1);
+
+        // The number is a position within a batch, which the template keeps to
+        // at most two digits, so a run that ended at 99 starts over at 1.
+        var next = run.LastNumber + 1;
+        return next > TagSheetSpec.HighestNumber ? 1 : next;
+    }
+
+    /// <summary>
+    /// Brings the form round to what the fields now say — which card is showing,
+    /// how many label lines have boxes, and which sheet splits are on offer for
+    /// them — then draws the run.
+    /// </summary>
+    private void ApplyFormLayout(int wantedLinesPerSheet)
+    {
+        ApplyListLineCount();
+        ApplyKindVisibility();
+
+        // After ApplyListLineCount, which is what refills the picker for the
+        // label's height; the wanted split only exists in it once it has.
+        LinesPerSheetBox.SelectedItem = ListSheetSpec.NearestLineCount(wantedLinesPerSheet, LinesPerTag);
+
+        _previewPageIndex = 0;
+        RefreshPreview();
     }
 
     /// <summary>Every line a run's tags share — the four printed ones and the comment.</summary>
@@ -116,8 +161,10 @@ public partial class MainWindow : Window
         DateBox.Text = run.Date;
         ShiftBox.SelectedItem = (ShiftBox.ItemsSource as IEnumerable<string>)
             ?.FirstOrDefault(shift => shift == run.Shift) ?? ShiftBox.SelectedItem;
+        ApplyWeight(run.Weight);
 
         IncludeCommentBox.IsChecked = run.IncludeComment;
+        CutGuidesBox.IsChecked = run.CutGuides;
         ApplyGranuleOption(run.ColourGranule, run.Needle);
         FragranceBox.SelectedItem = TagSheetSpec.FragranceOptions
             .FirstOrDefault(option => option == run.Fragrance) ?? FragranceBox.SelectedItem;
@@ -137,16 +184,6 @@ public partial class MainWindow : Window
         OneLineButton.IsChecked = lines.Count <= 1;
         TwoLineButton.IsChecked = lines.Count == 2;
         ThreeLineButton.IsChecked = lines.Count >= 3;
-    }
-
-    /// <summary>
-    /// Re-selects the remembered sheet split once the picker has been filled for
-    /// the restored line count.
-    /// </summary>
-    private void RestoreLinesPerSheet()
-    {
-        var wanted = _runStore.Last?.LinesPerSheet ?? ListSheetSpec.DefaultLinesPerSheet;
-        LinesPerSheetBox.SelectedItem = ListSheetSpec.NearestLineCount(wanted, LinesPerTag);
     }
 
     private void Field_Changed(object sender, RoutedEventArgs e) => RefreshPreview();
@@ -271,7 +308,26 @@ public partial class MainWindow : Window
             ? "تعداد شماره باید حداقل ۱ باشد."
             : $"{Persian(spec.Count)} شماره از {Persian(spec.FirstNumber)} تا " +
               $"{Persian(spec.LastNumber)} — در مجموع {Persian(spec.TotalTags)} اتیکت " +
-              $"روی {Persian(spec.PageCount)} برگ A5.";
+              $"روی {Persian(spec.PageCount)} برگ A5." + CutOrderNote(spec);
+    }
+
+    /// <summary>
+    /// The cut the numbering was laid out for, spelled out under the run: the
+    /// order only comes right if the sheets are cut this way and in one block.
+    /// </summary>
+    private static string CutOrderNote(TagSheetSpec spec)
+    {
+        if (!spec.OrderForCutting) return string.Empty;
+
+        var note = $" شماره‌ها برای برش چیده شده: هر {Persian(spec.PageCount)} برگ را به ترتیب روی هم " +
+                   "بگذارید، از خط عمودی ببرید، دستهٔ چپ را روی دستهٔ راست بگذارید و بعد دو برش افقی بزنید.";
+
+        // Two tags to a number stop sharing a row past the first sheet, which
+        // looks like a mistake on the sheet until it is said why.
+        if (spec.RepeatNumberAcrossRow && spec.PageCount > 1)
+            note += " دو اتیکت هر شماره روی برگ کنار هم نیست، ولی بعد از برش پشت سر هم قرار می‌گیرد.";
+
+        return note;
     }
 
     /// <summary>
@@ -303,6 +359,7 @@ public partial class MainWindow : Window
         Lines = ListLines(),
         LinesPerSheet = LinesPerSheetBox.SelectedItem as int? ?? ListSheetSpec.DefaultLinesPerSheet,
         SheetCount = ParseOr(SheetCountBox.Text, 0),
+        CutGuides = CutGuidesWanted,
     };
 
     /// <summary>How many lines the label is — the segmented control above the boxes.</summary>
@@ -350,6 +407,7 @@ public partial class MainWindow : Window
         ProductCode = ProductCodeBox.Text.Trim(),
         LabNo = LabNoBox.Text.Trim(),
         DateShift = BuildDateShift(),
+        Weight = SelectedWeight,
         Comment = BuildComment(),
         // No comment means no fragrance was chosen for this run, so it goes on
         // plain white whatever the picker happens to be left showing.
@@ -357,9 +415,13 @@ public partial class MainWindow : Window
         FirstNumber = ParseOr(FirstNumberBox.Text, 1),
         Count = ParseOr(CountBox.Text, 0),
         RepeatNumberAcrossRow = RepeatNumberBox.IsChecked == true,
+        OrderForCutting = CutOrderBox.IsChecked == true,
+        CutGuides = CutGuidesWanted,
     };
 
     private bool CommentWanted => IncludeCommentBox.IsChecked == true;
+
+    private bool CutGuidesWanted => CutGuidesBox.IsChecked == true;
 
     private string SelectedFragrance => FragranceBox.SelectedItem as string ?? string.Empty;
 
@@ -428,6 +490,50 @@ public partial class MainWindow : Window
         !CommentWanted
             ? string.Empty
             : TagSheetSpec.BuildComment(ColourGranule, Needle, SelectedFragrance);
+
+    /// <summary>The bag weight ticked for the date/shift line, or empty for none.</summary>
+    private string SelectedWeight =>
+        ThreeKgBox.IsChecked == true ? TagSheetSpec.ThreeKilograms
+        : FiveKgBox.IsChecked == true ? TagSheetSpec.FiveKilograms
+        : string.Empty;
+
+    /// <summary>
+    /// A tag carries one weight, so ticking either box clears the other. The
+    /// clearing raises its own Unchecked refresh; this one draws the result.
+    /// </summary>
+    private void Weight_Checked(object sender, RoutedEventArgs e)
+    {
+        var other = sender == ThreeKgBox ? FiveKgBox : ThreeKgBox;
+        other.IsChecked = false;
+
+        RefreshPreview();
+    }
+
+    /// <summary>
+    /// Labels the two weight boxes with exactly what the tag prints. In a Latin
+    /// font of their own: the Persian families draw ASCII digits as Persian
+    /// ones, and "3KG" would come out as «۳KG».
+    /// </summary>
+    private void LabelWeightOptions()
+    {
+        ThreeKgBox.Content = WeightLabel(TagSheetSpec.ThreeKilograms);
+        FiveKgBox.Content = WeightLabel(TagSheetSpec.FiveKilograms);
+    }
+
+    private static TextBlock WeightLabel(string weight) => new()
+    {
+        Text = weight,
+        FontFamily = new FontFamily("Segoe UI,Tahoma,Arial"),
+        FlowDirection = FlowDirection.LeftToRight,
+        Margin = new Thickness(6, 0, 0, 0),
+    };
+
+    /// <summary>Ticks the box for a remembered weight; anything else leaves both clear.</summary>
+    private void ApplyWeight(string weight)
+    {
+        ThreeKgBox.IsChecked = weight == TagSheetSpec.ThreeKilograms;
+        FiveKgBox.IsChecked = weight == TagSheetSpec.FiveKilograms;
+    }
 
     /// <summary>The fourth line, e.g. "06/3-1" — production date then shift.</summary>
     private string BuildDateShift()
@@ -540,14 +646,185 @@ public partial class MainWindow : Window
         sheet.UpdateLayout();
     }
 
+    /// <summary>How long the island stays up at full opacity before it leaves.</summary>
+    private static readonly TimeSpan StatusHold = TimeSpan.FromSeconds(4);
+
+    private static readonly TimeSpan StatusRise = TimeSpan.FromSeconds(0.22);
+    private static readonly TimeSpan StatusLeave = TimeSpan.FromSeconds(0.5);
+
+    /// <summary>Kept so a second message can cut the first one's run short.</summary>
+    private Storyboard? _statusRun;
+
     /// <summary>
-    /// The status row is collapsed until there's something to say, so it
-    /// doesn't leave a permanent empty gap under the action bar.
+    /// Floats a message over the foot of the preview for a few seconds and then
+    /// takes it away again. It is only ever an acknowledgement — that the sheets
+    /// went to the printer, that the PDF was written — so it says its piece and
+    /// leaves rather than holding a line of the window for the rest of the day.
+    /// Anything that must be read and answered is a dialog, not this.
     /// </summary>
     private void SetStatus(string text)
     {
         StatusText.Text = text;
-        StatusText.Visibility = Visibility.Visible;
+        StatusToast.Visibility = Visibility.Visible;
+
+        // A message arriving while one is still up replaces it and gets its own
+        // full run, rather than inheriting whatever was left of the first.
+        _statusRun?.Stop(this);
+        _statusRun = BuildStatusRun();
+        _statusRun.Begin(this, true);
+    }
+
+    /// <summary>
+    /// Rises into place, holds, then fades back down — one storyboard so the two
+    /// halves of the movement can never come apart.
+    /// </summary>
+    private Storyboard BuildStatusRun()
+    {
+        var gone = StatusHold + StatusLeave;
+
+        var fade = new DoubleAnimationUsingKeyFrames();
+        fade.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+        fade.KeyFrames.Add(new LinearDoubleKeyFrame(1, KeyTime.FromTimeSpan(StatusRise)));
+        fade.KeyFrames.Add(new LinearDoubleKeyFrame(1, KeyTime.FromTimeSpan(StatusHold)));
+        fade.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromTimeSpan(gone)));
+        Storyboard.SetTarget(fade, StatusToast);
+        Storyboard.SetTargetProperty(fade, new PropertyPath(OpacityProperty));
+
+        var slide = new DoubleAnimationUsingKeyFrames();
+        slide.KeyFrames.Add(new LinearDoubleKeyFrame(14, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+        slide.KeyFrames.Add(new EasingDoubleKeyFrame(0, KeyTime.FromTimeSpan(StatusRise))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+        });
+        slide.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromTimeSpan(StatusHold)));
+        slide.KeyFrames.Add(new LinearDoubleKeyFrame(10, KeyTime.FromTimeSpan(gone)));
+        Storyboard.SetTarget(slide, StatusToastSlide);
+        Storyboard.SetTargetProperty(slide, new PropertyPath(TranslateTransform.YProperty));
+
+        var run = new Storyboard();
+        run.Children.Add(fade);
+        run.Children.Add(slide);
+
+        // Collapsed rather than left at zero opacity, so a spent message is out
+        // of the tree entirely and not an invisible pane over the sheet.
+        run.Completed += (_, _) => StatusToast.Visibility = Visibility.Collapsed;
+
+        return run;
+    }
+
+    private Storyboard? _historyOpen;
+    private Storyboard? _historyClose;
+
+    private bool _isHistoryOpen;
+
+    /// <summary>
+    /// Takes the two flyout storyboards out of the resources once, and hangs the
+    /// closing one's tidy-up on it there — attached here rather than at every
+    /// close, where it would stack up a handler a click.
+    /// </summary>
+    private void PrepareHistoryFlyout()
+    {
+        _historyOpen = (Storyboard)FindResource("HistoryOpen");
+        _historyClose = (Storyboard)FindResource("HistoryClose");
+
+        // Collapsed rather than left transparent, so a shut panel is out of the
+        // tree entirely and not an invisible pane over the form. Guarded: a
+        // reopen during the fade-out has to win over the fade it interrupted.
+        _historyClose.Completed += (_, _) =>
+        {
+            if (!_isHistoryOpen) HistoryOverlay.Visibility = Visibility.Collapsed;
+        };
+    }
+
+    private void History_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isHistoryOpen) CloseHistory();
+        else OpenHistory();
+    }
+
+    private void OpenHistory()
+    {
+        FillHistory();
+
+        _isHistoryOpen = true;
+        HistoryOverlay.Visibility = Visibility.Visible;
+
+        _historyClose?.Stop(this);
+        _historyOpen?.Begin(this, true);
+    }
+
+    private void CloseHistory()
+    {
+        if (!_isHistoryOpen) return;
+
+        _isHistoryOpen = false;
+
+        _historyOpen?.Stop(this);
+        _historyClose?.Begin(this, true);
+    }
+
+    /// <summary>
+    /// Fills the panel from the store, newest first. Read fresh at every open:
+    /// the list is short, and it is the printing that changes it.
+    /// </summary>
+    private void FillHistory()
+    {
+        var entries = _runStore.Runs.Select(RunHistoryEntry.From).ToList();
+
+        // An unanswered question never carries over — into the next time the
+        // panel is opened, or past the clearing that answered it.
+        AskToClearHistory(false);
+
+        HistoryList.ItemsSource = entries;
+        HistoryEmptyText.Visibility = entries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        ClearHistoryButton.IsEnabled = entries.Count > 0;
+        HistoryCountText.Text = entries.Count == 0
+            ? string.Empty
+            : $"{Persian(entries.Count)} چاپ اخیر";
+    }
+
+    /// <summary>
+    /// A row puts its run back in the form as it went out — the same lines, the
+    /// same numbers — ready to be printed again or edited into the next one.
+    /// </summary>
+    private void HistoryRow_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: RunHistoryEntry entry }) return;
+
+        ApplyRun(entry.Run, continueNumbering: false);
+        CloseHistory();
+        SetStatus($"«{entry.Title}» از تاریخچه بازیابی شد");
+    }
+
+    /// <summary>
+    /// Asks in the foot of the panel itself. The question is put where the
+    /// button was, so the list it is about stays on screen behind it.
+    /// </summary>
+    private void ClearHistory_Click(object sender, RoutedEventArgs e) => AskToClearHistory(true);
+
+    private void ClearHistoryCancel_Click(object sender, RoutedEventArgs e) => AskToClearHistory(false);
+
+    private void ClearHistoryConfirm_Click(object sender, RoutedEventArgs e)
+    {
+        _runStore.Clear();
+        FillHistory();
+    }
+
+    private void AskToClearHistory(bool asking)
+    {
+        HistoryConfirm.Visibility = asking ? Visibility.Visible : Visibility.Collapsed;
+        HistoryFooter.Visibility = asking ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    /// <summary>Anywhere outside the panel dismisses it, as the start menu does.</summary>
+    private void HistoryScrim_MouseLeftButtonDown(object sender, MouseButtonEventArgs e) => CloseHistory();
+
+    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape || !_isHistoryOpen) return;
+
+        CloseHistory();
+        e.Handled = true;
     }
 
     private void Print_Click(object sender, RoutedEventArgs e)
@@ -565,7 +842,7 @@ public partial class MainWindow : Window
                 sheets, new Size(dialog.PrintableAreaWidth, dialog.PrintableAreaHeight));
 
             dialog.PrintDocument(paginator, "اتیکت محصول");
-            RememberRun();
+            RememberRun(RunOutput.Printer, sheets.Count);
             SetStatus($"{Persian(sheets.Count)} برگ به چاپگر ارسال شد — {DateTime.Now:HH:mm:ss}");
         }
         catch (Exception ex)
@@ -613,7 +890,7 @@ public partial class MainWindow : Window
         try
         {
             _pdfService.Export(sheets, dialog.FileName);
-            RememberRun();
+            RememberRun(RunOutput.Pdf, sheets.Count);
             SetStatus($"فایل PDF ساخته شد: {Path.GetFileName(dialog.FileName)}");
 
             // Open it so the sheets can be checked and printed straight away.
@@ -632,12 +909,14 @@ public partial class MainWindow : Window
 
     /// <summary>
     /// Files the run that just went out, so the next session opens on it and on
-    /// the number after it.
+    /// the number after it, and the history panel can offer it back.
     /// </summary>
-    private void RememberRun()
+    private void RememberRun(RunOutput output, int sheets)
     {
         var record = new TagRunRecord
         {
+            Output = output,
+            Sheets = sheets,
             Kind = Kind,
             ListLines = ListLines().ToList(),
             LinesPerSheet = LinesPerSheetBox.SelectedItem as int? ?? ListSheetSpec.DefaultLinesPerSheet,
@@ -646,13 +925,16 @@ public partial class MainWindow : Window
             LabNo = LabNoBox.Text.Trim(),
             Date = DateBox.Text.Trim(),
             Shift = ShiftBox.SelectedItem as string ?? string.Empty,
+            Weight = SelectedWeight,
             IncludeComment = CommentWanted,
+            CutGuides = CutGuidesWanted,
             ColourGranule = ColourGranule,
             Needle = Needle,
             Fragrance = FragranceBox.SelectedItem as string ?? string.Empty,
             FirstNumber = ParseOr(FirstNumberBox.Text, 1),
             Count = ParseOr(CountBox.Text, 0),
             RepeatNumberAcrossRow = RepeatNumberBox.IsChecked == true,
+            OrderForCutting = CutOrderBox.IsChecked == true,
         };
 
         _runStore.Record(record);

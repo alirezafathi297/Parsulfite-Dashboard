@@ -37,9 +37,11 @@ public class ExcelReportService
     private const int BlocksInTemplate = 4;
     private const int RowsPerVoucher = 7;
 
+    /// <summary>The template's first data row — the one formatted to print.</summary>
+    private const int FirstDataRow = 4;
+
     /// <summary>English Metric Units per pixel at 96 dpi.</summary>
     private const int EmuPerPixel = 9525;
-    private const int SignatureHeightPx = 40;
 
     // Column letters of the template layout.
     private const string ColLabNo = "B";
@@ -51,37 +53,50 @@ public class ExcelReportService
     /// <summary>Data columns whose formatting is normalised across blocks.</summary>
     private static readonly string[] StyledColumns = { "B", "C", "D", "E", "F", "G", "H" };
 
-    private sealed record SignaturePlacement(byte[] Png, int Column0, int Row0);
+    /// <summary>
+    /// Where a signature goes: a zero-based cell, a pixel offset into it, and
+    /// the width to draw it at — its height follows from the artwork's shape.
+    /// </summary>
+    private sealed record SignaturePlacement(
+        byte[] Png, int Column0, int OffsetXPx, int Row0, int OffsetYPx, int WidthPx);
 
-    public void Export(
-        IEnumerable<IGrouping<ProductCategory, SubmissionRecord>> vouchers,
-        DateTime reportDate,
-        string filePath)
+    /// <summary>
+    /// Writes one report as one voucher: the template's first block carries it,
+    /// and the print area is cut down to that block alone.
+    /// </summary>
+    public void Export(DeliveryReport report, string filePath)
     {
-        var blocks = vouchers.Take(BlocksInTemplate).ToList();
-
-        File.WriteAllBytes(filePath, ReadTemplate());
+        File.WriteAllBytes(filePath, ReadResource(TemplateUri)
+            ?? throw new FileNotFoundException("قالب گزارش اکسل در برنامه یافت نشد."));
 
         using var archive = ZipFile.Open(filePath, ZipArchiveMode.Update);
 
-        var signatures = FillSheet(archive, blocks);
-        SetPrintArea(archive, Math.Max(blocks.Count, 1) * BlockHeight);
-        PatchDrawing(archive, reportDate, blocks.Count, signatures);
+        var signatures = FillSheet(archive, report);
+        SetPrintArea(archive, BlockHeight);
+        PatchDrawing(archive, report.ReportDate, report.Number, 1, signatures);
     }
 
-    private static byte[] ReadTemplate()
+    /// <summary>Bytes of a resource compiled into the app, or null when it is missing.</summary>
+    private static byte[]? ReadResource(string uri)
     {
-        var resource = Application.GetResourceStream(new Uri(TemplateUri, UriKind.Absolute))
-            ?? throw new FileNotFoundException("قالب گزارش اکسل در برنامه یافت نشد.");
+        try
+        {
+            var resource = Application.GetResourceStream(new Uri(uri, UriKind.Absolute));
+            if (resource is null) return null;
 
-        using var stream = resource.Stream;
-        using var buffer = new MemoryStream();
-        stream.CopyTo(buffer);
-        return buffer.ToArray();
+            using var stream = resource.Stream;
+            using var buffer = new MemoryStream();
+            stream.CopyTo(buffer);
+            return buffer.ToArray();
+        }
+        catch (IOException)
+        {
+            // A signature whose artwork has not been added to Assets/ yet.
+            return null;
+        }
     }
 
-    private static List<SignaturePlacement> FillSheet(
-        ZipArchive archive, List<IGrouping<ProductCategory, SubmissionRecord>> blocks)
+    private static List<SignaturePlacement> FillSheet(ZipArchive archive, DeliveryReport report)
     {
         var signatures = new List<SignaturePlacement>();
 
@@ -94,16 +109,21 @@ public class ExcelReportService
         for (var b = 0; b < BlocksInTemplate; b++)
         {
             var top = 1 + b * BlockHeight;
-            var entries = b < blocks.Count ? blocks[b].ToList() : new List<SubmissionRecord>();
+
+            // The report goes in the first block; the rest are cleared of the
+            // template's sample rows and fall outside the print area.
+            var entries = b == 0 ? report.Lines : new List<ReportLine>();
 
             for (var i = 0; i < RowsPerVoucher; i++)
             {
                 var row = top + 3 + i;
 
-                // Every voucher block reuses the first block's formatting, so the
-                // one template block styled for Persian product names does not
+                // Every data row takes the first one's formatting. The template
+                // hides its sample rows by setting rows 2–4 of each block in
+                // white text, so a line written there prints white on white;
+                // and one block is styled for Persian product names that would
                 // render this app's Latin codes in a different font.
-                if (b > 0) CopyRowStyles(sheetData, 4 + i, row);
+                if (row != FirstDataRow) CopyRowStyles(sheetData, FirstDataRow, row);
 
                 foreach (var column in new[] { ColLabNo, ColNote, ColUnit, ColQuantity, ColDescription })
                     ClearCell(sheetData, column + row);
@@ -119,12 +139,44 @@ public class ExcelReportService
 
             EnsureDescriptionMerges(document, top);
 
-            if (entries.FirstOrDefault() is { } first)
-                CollectSignatures(signatures, top, first);
+            if (b == 0) CollectSignatures(signatures, top, report);
         }
+
+        FitToOnePage(document);
 
         WriteEntry(archive, SheetPart, document.ToString(SaveOptions.DisableFormatting));
         return signatures;
+    }
+
+    /// <summary>
+    /// Scales the voucher onto a single page. The template prints at 100%, and
+    /// its columns come out wider than an A5 sheet under the fonts this machine
+    /// has, which pushes ردیف — and the شماره/تاریخ labels — onto a second page.
+    /// </summary>
+    private static void FitToOnePage(XDocument document)
+    {
+        var root = document.Root!;
+
+        // sheetPr has to be the worksheet's first child.
+        var sheetPr = root.Element(Main + "sheetPr");
+        if (sheetPr is null)
+        {
+            sheetPr = new XElement(Main + "sheetPr");
+            root.AddFirst(sheetPr);
+        }
+
+        var setUp = sheetPr.Element(Main + "pageSetUpPr");
+        if (setUp is null)
+        {
+            setUp = new XElement(Main + "pageSetUpPr");
+            sheetPr.Add(setUp);
+        }
+
+        setUp.SetAttributeValue("fitToPage", 1);
+
+        var pageSetup = root.Element(Main + "pageSetup");
+        pageSetup?.SetAttributeValue("fitToWidth", 1);
+        pageSetup?.SetAttributeValue("fitToHeight", 1);
     }
 
     private static XElement? FindCell(XElement sheetData, string reference)
@@ -213,19 +265,30 @@ public class ExcelReportService
         }
     }
 
-    private static void CollectSignatures(List<SignaturePlacement> target, int top, SubmissionRecord entry)
+    /// <summary>
+    /// Places the signatures the way they fall on a signed form: large, over
+    /// their box's label and rules, running out past the box. Each is anchored
+    /// from the top of the label row, and its box's first column — the same
+    /// spots DeliveryVoucherPage puts them on the preview.
+    /// </summary>
+    private static void CollectSignatures(List<SignaturePlacement> target, int top, DeliveryReport report)
     {
-        // Anchors are zero-based; signatures sit in the row under the labels.
-        var row0 = top + 10;
+        // Anchors are zero-based; this is the row carrying the labels.
+        var labelRow0 = top + 9;
 
-        Add(entry.ProductionDelivererSignaturePng, 7); // H
-        Add(entry.WarehouseReceiverSignaturePng, 4);   // E
-        Add(entry.LabOfficerSignaturePng, 1);          // B
+        //  signed                              artwork                              col  x   y   width
+        Add(report.LabOfficerSignature,          "signature-lab-officer.png",          0, 43, 18, 180); // A: مسئول آزمایشگاه
+        Add(report.WarehouseReceiverSignature,   "signature-warehouse-receiver.png",   3,  1, 12, 175); // D: تحویل گیرنده
+        Add(report.ProductionDelivererSignature, "signature-production-deliverer.png", 6, 33,  0, 100); // G: تحویل دهنده
 
-        void Add(byte[]? png, int column0)
+        void Add(bool signed, string asset, int column0, int offsetX, int offsetY, int width)
         {
-            if (png is { Length: > 0 })
-                target.Add(new SignaturePlacement(png, column0, row0));
+            if (!signed) return;
+
+            // The artwork is fixed, so it is read straight out of the app rather
+            // than kept with every report.
+            if (ReadResource($"pack://application:,,,/Assets/{asset}") is { Length: > 0 } png)
+                target.Add(new SignaturePlacement(png, column0, offsetX, labelRow0, offsetY, width));
         }
     }
 
@@ -257,13 +320,13 @@ public class ExcelReportService
     /// cells) and appends the signature images.
     /// </summary>
     private static void PatchDrawing(
-        ZipArchive archive, DateTime reportDate, int usedBlocks, List<SignaturePlacement> signatures)
+        ZipArchive archive, DateTime reportDate, int? number, int usedBlocks, List<SignaturePlacement> signatures)
     {
         var drawing = archive.GetEntry(DrawingPart);
         var rels = archive.GetEntry(DrawingRelsPart);
         if (drawing is null || rels is null) return;
 
-        var drawingXml = SetHeaderShapeText(ReadEntry(drawing), reportDate, usedBlocks);
+        var drawingXml = SetHeaderShapeText(ReadEntry(drawing), reportDate, number, usedBlocks);
         var relsXml = ReadEntry(rels);
 
         if (signatures.Count > 0)
@@ -301,9 +364,13 @@ public class ExcelReportService
     /// Every block carries two rounded rectangles — شماره then تاریخ — and they
     /// appear in the drawing in block order with one text run each.
     /// </summary>
-    private static string SetHeaderShapeText(string xml, DateTime reportDate, int usedBlocks)
+    private static string SetHeaderShapeText(string xml, DateTime reportDate, int? number, int usedBlocks)
     {
         var date = PersianDigits.ToPersian(FormatPersianDate(reportDate));
+
+        // A report without a شماره leaves the box blank for the pen, rather than
+        // showing the template's sample number.
+        var serial = number is int n ? PersianDigits.ToPersian(n.ToString()) : string.Empty;
         var index = 0;
 
         return Regex.Replace(xml, "<a:t>.*?</a:t>", _ =>
@@ -314,24 +381,22 @@ public class ExcelReportService
 
             if (block >= usedBlocks) return "<a:t></a:t>";
 
-            // شماره is a pre-printed serial the app does not track, so it is
-            // blanked for hand-filling rather than left showing template data.
-            return isDate ? $"<a:t>{date}</a:t>" : "<a:t></a:t>";
+            return isDate ? $"<a:t>{date}</a:t>" : $"<a:t>{serial}</a:t>";
         }, RegexOptions.Singleline);
     }
 
     private static string BuildAnchor(SignaturePlacement placement, string relationshipId, int shapeId)
     {
         var (width, height) = ReadPngSize(placement.Png);
-        var scale = height > 0 ? SignatureHeightPx / (double)height : 1;
+        var scale = width > 0 ? placement.WidthPx / (double)width : 1;
 
-        var cx = (long)Math.Round(width * scale) * EmuPerPixel;
-        var cy = (long)SignatureHeightPx * EmuPerPixel;
+        var cx = (long)placement.WidthPx * EmuPerPixel;
+        var cy = (long)Math.Round(height * scale) * EmuPerPixel;
 
         return "<xdr:oneCellAnchor>" +
                "<xdr:from>" +
-               $"<xdr:col>{placement.Column0}</xdr:col><xdr:colOff>{6 * EmuPerPixel}</xdr:colOff>" +
-               $"<xdr:row>{placement.Row0}</xdr:row><xdr:rowOff>{2 * EmuPerPixel}</xdr:rowOff>" +
+               $"<xdr:col>{placement.Column0}</xdr:col><xdr:colOff>{(long)placement.OffsetXPx * EmuPerPixel}</xdr:colOff>" +
+               $"<xdr:row>{placement.Row0}</xdr:row><xdr:rowOff>{(long)placement.OffsetYPx * EmuPerPixel}</xdr:rowOff>" +
                "</xdr:from>" +
                $"<xdr:ext cx=\"{cx}\" cy=\"{cy}\"/>" +
                "<xdr:pic>" +

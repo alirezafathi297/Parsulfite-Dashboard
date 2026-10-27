@@ -4,15 +4,15 @@
 winexe
 C#
 .cs
-D:\projects\PARSulfite\Dashboard\TagMaker\ParSulfiteTagMaker\obj\Release\net8.0-windows\win-x64\
+D:\projects\PARSulfite\DashboardParsulfite\Dashboard\TagMaker\ParSulfiteTagMaker\obj\Release\net8.0-windows\win-x64\
 ParSulfiteTagMaker
 none
 false
 TRACE;RELEASE;NET;NET8_0;NETCOREAPP
-D:\projects\PARSulfite\Dashboard\TagMaker\ParSulfiteTagMaker\App.xaml
+D:\projects\PARSulfite\DashboardParsulfite\Dashboard\TagMaker\ParSulfiteTagMaker\App.xaml
 4-1850700247
 
-13-95942629
+14-2039017703
 198-1551921639
 Controls\ListSheetPage.xaml;Controls\ProductTag.xaml;Controls\TagSheetPage.xaml;MainWindow.xaml;
 

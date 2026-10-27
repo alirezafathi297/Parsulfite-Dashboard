@@ -1,0 +1,2 @@
+D:\projects\PARSulfite\DashboardParsulfite\Dashboard\TagMaker\out\ParSulfiteTagMaker.pdb
+D:\projects\PARSulfite\DashboardParsulfite\Dashboard\TagMaker\out\ParSulfiteTagMaker.exe

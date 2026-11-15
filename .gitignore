@@ -1,0 +1,7 @@
+# Local Graphify tooling and generated analysis
+.graphify-venv/
+graphify-out/
+
+# .NET build output
+**/bin/
+**/obj/

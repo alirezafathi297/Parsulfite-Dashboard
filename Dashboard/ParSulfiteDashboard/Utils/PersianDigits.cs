@@ -1,7 +1,3 @@
-using System;
-using System.Linq;
-using System.Text;
-
 namespace ParSulfiteDashboard.Utils;
 
 /// <summary>
@@ -11,19 +7,24 @@ namespace ParSulfiteDashboard.Utils;
 /// </summary>
 public static class PersianDigits
 {
-    private static readonly char[] Persian = { '۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹' };
-
-    public static string ToPersian(string input) =>
-        new(input.Select(c => c is >= '0' and <= '9' ? Persian[c - '0'] : c).ToArray());
-
-    public static string ToLatin(string input)
+    public static string ToPersian(string input) => string.Create(input.Length, input, (result, source) =>
     {
-        var sb = new StringBuilder(input.Length);
-        foreach (var c in input)
+        for (var i = 0; i < source.Length; i++)
         {
-            var index = Array.IndexOf(Persian, c);
-            sb.Append(index >= 0 ? (char)('0' + index) : c);
+            var digit = ToLatinDigit(source[i]);
+            result[i] = digit is >= '0' and <= '9' ? (char)('۰' + digit - '0') : digit;
         }
-        return sb.ToString();
-    }
+    });
+
+    public static string ToLatin(string input) => string.Create(input.Length, input, (result, source) =>
+    {
+        for (var i = 0; i < source.Length; i++) result[i] = ToLatinDigit(source[i]);
+    });
+
+    private static char ToLatinDigit(char value) => value switch
+    {
+        >= '۰' and <= '۹' => (char)('0' + value - '۰'),
+        >= '٠' and <= '٩' => (char)('0' + value - '٠'),
+        _ => value,
+    };
 }

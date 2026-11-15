@@ -30,6 +30,9 @@ public class DeliveryReport
 
     public Guid Id { get; set; } = Guid.NewGuid();
 
+    /// <summary>Removed from history and suggestions; retained only as a numbering reference.</summary>
+    public bool IsDeleted { get; set; }
+
     /// <summary>The product category the report is for — the file it is kept in.</summary>
     public ProductCategory Category { get; set; }
 
@@ -37,8 +40,8 @@ public class DeliveryReport
     public DateTime ReportDate { get; set; }
 
     /// <summary>
-    /// The report's شماره: one per working day, counting up by one from the
-    /// last day that had a report. Null when it was left for the pen.
+    /// The report's شماره, suggested from the system day and editable on the
+    /// form. Null when it was left for the pen.
     /// </summary>
     public int? Number { get; set; }
 

@@ -44,11 +44,6 @@ public class VoucherEditEventArgs : EventArgs
 /// </summary>
 public partial class DeliveryVoucherPage : UserControl
 {
-    /// <summary>The sheet's column widths, left to right. Must match the XAML.</summary>
-    private static readonly double[] ColumnWidths = { 150.6, 86.5, 103.3, 80.9, 80.1, 59.3, 158.6, 50.5 };
-
-    private const double DataRowHeight = 36.34;
-
     /// <summary>
     /// The line still on the form, tinted so it reads as the one about to be
     /// added. Screen only — the workbook gets an ordinary row.
@@ -56,7 +51,7 @@ public partial class DeliveryVoucherPage : UserControl
     private static readonly Brush PendingFill = new SolidColorBrush(Color.FromRgb(0xEF, 0xF6, 0xFF));
 
     /// <summary>The product code prints large in a Latin serif, as on the paper form.</summary>
-    private static readonly FontFamily CodeFont = new("Times New Roman");
+    private static readonly FontFamily CodeFont = new("Cambria");
 
     /// <summary>
     /// How solid a line carried over from the last report is drawn. Faint, so
@@ -76,11 +71,19 @@ public partial class DeliveryVoucherPage : UserControl
     /// <summary>Raised when something written on the sheet is ready to be taken up.</summary>
     public event EventHandler<VoucherEditEventArgs>? CellEdited;
 
+    /// <summary>
+    /// The laid-out form and footer, excluding the white A5 paper background.
+    /// Printing fits these bounds so existing page margins are not added twice.
+    /// </summary>
+    public Rect PrintContentBounds => Sheet.TransformToAncestor(this)
+        .TransformBounds(VisualTreeHelper.GetDescendantBounds(Sheet));
+
     public DeliveryVoucherPage()
     {
         InitializeComponent();
 
         BuildDataRows();
+        BuildFormRules();
 
         PrepareHeaderCell(NumberText, VoucherField.Number, 0);
         PrepareHeaderCell(DateText, VoucherField.Date, 0);
@@ -96,34 +99,38 @@ public partial class DeliveryVoucherPage : UserControl
     /// </summary>
     private void BuildDataRows()
     {
-        foreach (var width in ColumnWidths)
-            DataRows.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(width) });
+        foreach (var column in Sheet.ColumnDefinitions)
+            DataRows.ColumnDefinitions.Add(new ColumnDefinition { Width = column.Width });
 
         for (var row = 0; row < DeliveryVoucherSpec.RowsPerVoucher; row++)
         {
-            DataRows.RowDefinitions.Add(new RowDefinition { Height = new GridLength(DataRowHeight) });
+            DataRows.RowDefinitions.Add(new RowDefinition { Height = Sheet.RowDefinitions[row + 2].Height });
 
             // Behind the cells, so the rules stay visible over a tinted line.
             var fill = new Border();
             Grid.SetRow(fill, row);
-            Grid.SetColumnSpan(fill, ColumnWidths.Length);
+            Grid.SetColumnSpan(fill, Sheet.ColumnDefinitions.Count);
             DataRows.Children.Add(fill);
             _rowFill[row] = fill;
 
             _labNo[row] = AddCell(row, 0, 2, VoucherField.LabNo);
-            _labNo[row].FontSize = 15;
+            _labNo[row].FontSize = 21;
 
             _unit[row] = AddCell(row, 2, 1, VoucherField.Unit);
 
             _quantity[row] = AddCell(row, 3, 1, VoucherField.Quantity);
-            _quantity[row].FontSize = 24;
-            _quantity[row].FontWeight = FontWeights.Bold;
+            _quantity[row].FontSize = 32;
+            _quantity[row].FontWeight = FontWeights.Normal;
+            // B Zar has generous font-wide line metrics. Use the form's line
+            // height so the large digits sit in the middle of the ruled row.
+            TextBlock.SetLineHeight(_quantity[row], 28);
+            TextBlock.SetLineStackingStrategy(_quantity[row], LineStackingStrategy.BlockLineHeight);
 
             // شرح takes three columns, and the code sits at its left end in a
             // Latin serif, big and bold, as the paper form has it.
             _productCode[row] = AddCell(row, 4, 3, VoucherField.ProductCode);
             _productCode[row].FontFamily = CodeFont;
-            _productCode[row].FontSize = 20;
+            _productCode[row].FontSize = 26;
             _productCode[row].FontWeight = FontWeights.Bold;
             _productCode[row].FlowDirection = FlowDirection.LeftToRight;
             _productCode[row].TextAlignment = TextAlignment.Left;
@@ -136,6 +143,64 @@ public partial class DeliveryVoucherPage : UserControl
             index.IsReadOnly = true;
             index.ToolTip = null;
         }
+    }
+
+    /// <summary>
+    /// Double-weight rules retain the original grid and outside dimensions.
+    /// Draw shared edges once and move the outer strokes inward as they thicken.
+    /// </summary>
+    private void BuildFormRules()
+    {
+        var x = new double[Sheet.ColumnDefinitions.Count + 1];
+        for (var i = 0; i < Sheet.ColumnDefinitions.Count; i++)
+            x[i + 1] = x[i] + Sheet.ColumnDefinitions[i].Width.Value;
+
+        var y = new double[11]; // Header, column titles, seven entries, signatures.
+        for (var i = 0; i < y.Length - 1; i++)
+            y[i + 1] = y[i] + Sheet.RowDefinitions[i].Height.Value;
+
+        const double halfGap = 1.2;
+        // Compensate for stroke-width changes at the outside edges so the
+        // printed form retains the original 0.8-DIP rules' exact outer size.
+        var outerInset = (FormRules.StrokeThickness - 0.8) / 2;
+        var rules = new StreamGeometry();
+        using (var drawing = rules.Open())
+        {
+            void Line(double x1, double y1, double x2, double y2)
+            {
+                drawing.BeginFigure(new Point(x1, y1), isFilled: false, isClosed: false);
+                drawing.LineTo(new Point(x2, y2), isStroked: true, isSmoothJoin: false);
+            }
+
+            void Vertical(int column, double top, double bottom)
+            {
+                var inset = column == 0 ? outerInset : column == x.Length - 1 ? -outerInset : 0;
+                Line(x[column] - halfGap + inset, top, x[column] - halfGap + inset, bottom);
+                Line(x[column] + halfGap + inset, top, x[column] + halfGap + inset, bottom);
+            }
+
+            foreach (var edge in y)
+            {
+                var inset = edge == 0 ? outerInset : edge == y[^1] ? -outerInset : 0;
+                Line(-halfGap + outerInset, edge - halfGap + inset, x[^1] + halfGap - outerInset, edge - halfGap + inset);
+                Line(-halfGap + outerInset, edge + halfGap + inset, x[^1] + halfGap - outerInset, edge + halfGap + inset);
+            }
+
+            Vertical(0, -halfGap, y[^1] + halfGap);
+            Vertical(x.Length - 1, -halfGap, y[^1] + halfGap);
+            foreach (var column in new[] { 1, 6 })
+                Vertical(column, y[0] + halfGap, y[1] - halfGap);
+            foreach (var column in new[] { 2, 3, 4, 7 })
+                Vertical(column, y[1] + halfGap, y[9] - halfGap);
+            foreach (var column in new[] { 2, 5 })
+                Vertical(column, y[9] + halfGap, y[10] - halfGap);
+        }
+
+        // Keep the path's own bounds positive so WPF does not clip the outer
+        // stroke. The canvas places it back around the cell-edge centerlines.
+        rules.Transform = new TranslateTransform(1.6, 1.6);
+        rules.Freeze();
+        FormRules.Data = rules;
     }
 
     /// <summary>One bordered cell of the table, written on like the paper form.</summary>
@@ -177,7 +242,7 @@ public partial class DeliveryVoucherPage : UserControl
             }
             else if (e.Key == Key.Escape)
             {
-                CellEdited?.Invoke(this, new VoucherEditEventArgs { Field = field, Row = row, Text = box.Tag as string ?? string.Empty });
+                box.Text = box.Tag as string ?? string.Empty;
                 Keyboard.ClearFocus();
                 e.Handled = true;
             }
@@ -213,9 +278,15 @@ public partial class DeliveryVoucherPage : UserControl
             // that cell empty rather than a nought.
             var suggested = line is { IsSuggested: true };
 
-            Write(_labNo[row], Figure(line?.LabNo), readOnly, suggested);
+            Write(_labNo[row], Figure(line?.LabNo), readOnly || spec.Category == ProductCategory.Metabisulfite, suggested);
             Write(_unit[row], line?.Unit ?? string.Empty, readOnly, suggested);
             Write(_quantity[row], Figure(line?.Quantity), readOnly, suggested);
+            var persianProduct = line?.ProductCode.Any(character => character is >= '\u0600' and <= '\u06FF') == true;
+            _productCode[row].FontFamily = persianProduct ? (FontFamily)FindResource("FormFont") : CodeFont;
+            _productCode[row].FontSize = persianProduct ? 20 : 26;
+            _productCode[row].FlowDirection = persianProduct ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+            _productCode[row].TextAlignment = persianProduct ? TextAlignment.Right : TextAlignment.Left;
+            _productCode[row].Padding = persianProduct ? new Thickness(4, 0, 4, 0) : new Thickness(4, 0, 0, 0);
             Write(_productCode[row], line?.ProductCode ?? string.Empty, readOnly, suggested);
 
             _rowFill[row].Background = line is { IsPending: true } ? PendingFill : null;

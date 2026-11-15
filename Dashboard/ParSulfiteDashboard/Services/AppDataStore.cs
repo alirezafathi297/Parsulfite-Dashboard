@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using ParSulfiteDashboard.Models;
@@ -15,9 +17,6 @@ public class CategoryState
 {
     public int LabNo { get; set; }
     public DateTime LabNoDate { get; set; }
-
-    /// <summary>No longer used; read so older files still load.</summary>
-    public DateTime? LastDeliveryDate { get; set; }
 }
 
 /// <summary>
@@ -57,6 +56,10 @@ public class CategoryFile
     /// <summary>Where Lab.No starts until the category's first line is filed.</summary>
     public CategoryState? LabNoSeed { get; set; }
 
+    /// <summary>The first system day used for the shared daily number. Stored with روانساز.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTime? DailyNumberStartDate { get; set; }
+
     public List<DeliveryReport> Reports { get; set; } = new();
 }
 
@@ -72,7 +75,7 @@ public class AppDataStore
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ParSulfiteDashboard");
 
     /// <summary>Where earlier builds kept everything; split up on first run.</summary>
-    private static readonly string LegacyFilePath = Path.Combine(StateDirectory, "data.json");
+    private string LegacyFilePath => Path.Combine(_stateDirectory, "data.json");
 
     /// <summary>The categories reported on, each in its own file.</summary>
     public static readonly ProductCategory[] Categories =
@@ -95,20 +98,22 @@ public class AppDataStore
 
     private readonly Random _random = new();
     private readonly Dictionary<ProductCategory, CategoryFile> _files = new();
+    private readonly HashSet<ProductCategory> _unreadableCategories = new();
+    private readonly string _stateDirectory;
 
-    public AppDataStore()
+    public AppDataStore(string? stateDirectory = null)
     {
+        _stateDirectory = stateDirectory ?? StateDirectory;
         foreach (var category in Categories)
             _files[category] = Load(category);
 
-        if (SplitLegacyFile())
-            foreach (var category in Categories) Save(category);
+        SplitLegacyFile();
     }
 
     /// <summary>The file a category is kept in — بیلدر is kept with شوینده.</summary>
     private CategoryFile FileOf(ProductCategory category) => _files[ProductCatalog.Current(category)];
 
-    private static string PathOf(ProductCategory category) => Path.Combine(StateDirectory, category switch
+    private string PathOf(ProductCategory category) => Path.Combine(_stateDirectory, category switch
     {
         ProductCategory.Ravansaz => "ravansaz.json",
         ProductCategory.Metabisulfite => "metabisulfite.json",
@@ -116,59 +121,38 @@ public class AppDataStore
     });
 
     /// <summary>
-    /// Lab.No is shared by every line of a category on a given day, and goes up
-    /// by one every working day. It is counted from the category's filed line
-    /// nearest the date — so a number corrected by hand and filed is the one
-    /// later days count on from — and only from the seed until one is filed.
+    /// Lab.No goes up by one after each report submitted for this category,
+    /// including multiple reports on the same day. Dates and gaps between
+    /// reports do not change it. A corrected number becomes the new basis
+    /// when submitted; removed reports remain numbering references.
     /// First-ever use seeds a random starting number (prototype stand-in for
     /// imported history).
     /// </summary>
-    public int GetLabNoForToday(ProductCategory category, DateTime date)
+    public int GetNextLabNo(ProductCategory category)
     {
-        var day = date.Date;
+        if (ProductCatalog.Current(category) == ProductCategory.Metabisulfite) return 0;
         var file = FileOf(category);
 
-        var filed = file.Reports
-            .SelectMany(r => r.Lines
-                .Where(l => l.LabNo > 0)
-                .Select(l => (Date: r.ReportDate.Date, r.SubmittedAt, l.LabNo)))
-            .OrderBy(a => a.Date)
-            .ThenBy(a => a.SubmittedAt)
-            .ToList();
+        var lastLabNo = file.Reports
+            .OrderBy(r => r.SubmittedAt)
+            .ThenBy(r => r.ReportDate)
+            .SelectMany(r => r.Lines)
+            .Where(line => line.LabNo > 0)
+            .Select(line => line.LabNo)
+            .LastOrDefault();
 
-        if (filed.Count > 0)
-        {
-            var before = filed.LastOrDefault(a => a.Date <= day);
-            if (before != default) return before.LabNo + WorkingDaysBetween(before.Date, day);
-
-            // Only later reports: count back from the first of them.
-            var after = filed[0];
-            return Math.Max(1, after.LabNo - WorkingDaysBetween(day, after.Date));
-        }
+        if (lastLabNo > 0) return lastLabNo + 1;
 
         if (file.LabNoSeed is not { } seed)
         {
-            seed = new CategoryState { LabNo = _random.Next(1000, 9999), LabNoDate = day };
+            seed = new CategoryState { LabNo = _random.Next(1000, 9999), LabNoDate = DateTime.Today };
             file.LabNoSeed = seed;
-            Save(ProductCatalog.Current(category));
+            try { Save(ProductCatalog.Current(category)); }
+            catch (IOException) { /* Keep the seed for this session. */ }
+            catch (UnauthorizedAccessException) { /* Keep the seed for this session. */ }
         }
 
-        return seed.LabNoDate.Date <= day
-            ? seed.LabNo + WorkingDaysBetween(seed.LabNoDate.Date, day)
-            : Math.Max(1, seed.LabNo - WorkingDaysBetween(day, seed.LabNoDate.Date));
-    }
-
-    /// <summary>Fridays are the factory's day off; every other day moves Lab.No on.</summary>
-    private static bool IsWorkingDay(DateTime day) => day.DayOfWeek != DayOfWeek.Friday;
-
-    /// <summary>Working days after <paramref name="from"/>, up to and including <paramref name="to"/>.</summary>
-    private static int WorkingDaysBetween(DateTime from, DateTime to)
-    {
-        var count = 0;
-        for (var day = from.AddDays(1); day <= to; day = day.AddDays(1))
-            if (IsWorkingDay(day)) count++;
-
-        return count;
+        return seed.LabNo;
     }
 
     /// <summary>
@@ -176,89 +160,183 @@ public class AppDataStore
     /// suggested from. Null until one has been registered on this machine.
     /// </summary>
     public DeliveryReport? LatestReport(ProductCategory category) => FileOf(category).Reports
+        .Where(report => !report.IsDeleted)
         .OrderBy(r => r.ReportDate)
         .ThenBy(r => r.SubmittedAt)
         .LastOrDefault();
 
-    /// <summary>
-    /// The شماره a report for <paramref name="date"/> should carry. The count is
-    /// shared by every category: a day that already has a numbered report keeps
-    /// that number, so every page of it matches; otherwise it is one past the
-    /// last earlier day that had one — the count goes up once per working day,
-    /// however many days lie between. Null until some report has been given a
-    /// number to count on from.
-    /// </summary>
-    /// <returns>
-    /// The number, and the report it was worked out from — which the form uses
-    /// to say where the number came from. Both null when there is none yet.
-    /// </returns>
-    public (int? Number, DeliveryReport? Basis) SuggestReportNumber(DateTime date)
+    /// <summary>Saved reports, newest first. History gets copies so browsing cannot change filed data.</summary>
+    public IReadOnlyList<DeliveryReport> GetReports(ProductCategory? category = null)
     {
-        var day = date.Date;
-        var numbered = _files.Values
+        var reports = category is { } selected
+            ? FileOf(selected).Reports.AsEnumerable()
+            : _files.Values.SelectMany(file => file.Reports);
+        return reports.Where(report => !report.IsDeleted).OrderByDescending(report => report.ReportDate)
+            .ThenByDescending(report => report.SubmittedAt)
+            .Select(report => new DeliveryReport
+            {
+                Id = report.Id,
+                Category = ProductCatalog.Current(report.Category),
+                ReportDate = report.ReportDate,
+                Number = report.Number,
+                SubmittedAt = report.SubmittedAt,
+                LabOfficerSignature = report.LabOfficerSignature,
+                WarehouseReceiverSignature = report.WarehouseReceiverSignature,
+                ProductionDelivererSignature = report.ProductionDelivererSignature,
+                Lines = report.Lines.Select(line => new ReportLine
+                {
+                    Category = ProductCatalog.Current(line.Category),
+                    ProductCode = line.ProductCode,
+                    Quantity = line.Quantity,
+                    Unit = line.Unit,
+                    LabNo = line.LabNo,
+                }).ToList(),
+            }).ToList();
+    }
+
+    /// <summary>
+    /// The shared number for the current system day. A saved number becomes the
+    /// baseline on its submission day. Advance once per calendar day, including
+    /// days without reports. The delivery date can be edited independently.
+    /// </summary>
+    public int GetDailyReportNumber(DateTime systemDate)
+    {
+        var day = systemDate.Date;
+        var latest = _files.Values
             .SelectMany(f => f.Reports)
             .Where(r => r.Number is > 0)
-            .OrderBy(r => r.ReportDate)
-            .ThenBy(r => r.SubmittedAt)
-            .ToList();
+            .Select(r => new
+            {
+                Number = r.Number!.Value,
+                Submitted = r.SubmittedAt == default ? r.ReportDate : r.SubmittedAt,
+            })
+            .Where(r => r.Submitted.Date <= day)
+            .OrderBy(r => r.Submitted)
+            .LastOrDefault();
+        if (latest is not null)
+            return (int)Math.Min(int.MaxValue, (long)latest.Number + (day - latest.Submitted.Date).Days);
 
-        var sameDay = numbered.LastOrDefault(r => r.ReportDate.Date == day);
-        if (sameDay is not null) return (sameDay.Number, sameDay);
+        var seedFile = FileOf(ProductCategory.Ravansaz);
+        if (seedFile.DailyNumberStartDate is null)
+        {
+            seedFile.DailyNumberStartDate = day;
+            try { Save(ProductCategory.Ravansaz); }
+            catch (IOException) { /* Keep the start date for this session. */ }
+            catch (UnauthorizedAccessException) { /* Keep the start date for this session. */ }
+        }
 
-        var previous = numbered.LastOrDefault(r => r.ReportDate.Date < day);
-
-        return previous is null ? (null, null) : (previous.Number + 1, previous);
+        return 1 + Math.Max(0, (day - seedFile.DailyNumberStartDate.Value.Date).Days);
     }
 
     /// <summary>
     /// Files a finished report in its category's file. Its lines' Lab.No are
-    /// what later days count on from — see <see cref="GetLabNoForToday"/>.
+    /// what the category's next report counts on from — see <see cref="GetNextLabNo"/>.
     /// </summary>
     public void RecordReport(DeliveryReport report)
     {
+        var previousCategory = report.Category;
+        var previousSubmittedAt = report.SubmittedAt;
         report.Category = ProductCatalog.Current(report.Category);
         report.SubmittedAt = DateTime.Now;
 
-        FileOf(report.Category).Reports.Add(report);
-        Save(report.Category);
+        var reports = FileOf(report.Category).Reports;
+        var addedIndex = reports.Count;
+        reports.Add(report);
+        try { Save(report.Category); }
+        catch
+        {
+            reports.RemoveAt(addedIndex);
+            report.Category = previousCategory;
+            report.SubmittedAt = previousSubmittedAt;
+            throw;
+        }
+    }
+
+    /// <summary>Removes one report from history without reusing its report or Lab.No numbers.</summary>
+    public bool RemoveReport(ProductCategory category, Guid id)
+    {
+        var report = FileOf(category).Reports.FirstOrDefault(item => item.Id == id && !item.IsDeleted);
+        if (report is null) return false;
+        report.IsDeleted = true;
+        try { Save(ProductCatalog.Current(category)); }
+        catch
+        {
+            report.IsDeleted = false;
+            throw;
+        }
+        return true;
     }
 
     /// <summary>
     /// Moves what earlier builds kept in the one data.json into the category
     /// files: a report that mixed categories becomes one report per category,
     /// keeping its date, number and signatures. The old file is kept beside
-    /// them, renamed, rather than deleted. Returns whether there was anything
-    /// to move.
+    /// them, renamed only after all category files have been written.
     /// </summary>
-    private bool SplitLegacyFile()
+    private void SplitLegacyFile()
     {
-        if (!File.Exists(LegacyFilePath)) return false;
-
-        AppState? legacy;
         try
         {
-            legacy = JsonSerializer.Deserialize<AppState>(File.ReadAllText(LegacyFilePath), JsonOptions);
+            if (!File.Exists(LegacyFilePath)) return;
+            var json = File.ReadAllText(LegacyFilePath);
+            var legacy = JsonSerializer.Deserialize<AppState>(json, JsonOptions);
+            if (legacy?.Reports is not { } reports || !reports.All(IsReadableReport)
+                || legacy.Submissions?.Any(submission => submission is null
+                    || submission.ProductCode is null || submission.Unit is null) == true
+                || legacy.CategoryState is null)
+                return;
+
+            // Generated IDs must remain stable if a write succeeds for one
+            // category and the migration must be retried on the next launch.
+            using var document = JsonDocument.Parse(json);
+            var storedReports = document.RootElement.TryGetProperty("Reports", out var stored)
+                ? stored.EnumerateArray().ToArray()
+                : Array.Empty<JsonElement>();
+            var sourceHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json)));
+            CarryOverSubmissions(legacy);
+            if (reports.SelectMany(report => report.Lines)
+                .Any(line => !Categories.Contains(ProductCatalog.Current(line.Category))))
+                return;
+
+            MergeLegacyReports(reports, storedReports, sourceHash);
+            foreach (var (key, seed) in legacy.CategoryState)
+            {
+                if (!Enum.TryParse<ProductCategory>(key, out var category)
+                    || !Categories.Contains(ProductCatalog.Current(category)))
+                    continue;
+                FileOf(category).LabNoSeed ??= seed;
+            }
+
+            foreach (var category in Categories) Save(category);
+            File.Move(LegacyFilePath, LegacyFilePath + ".migrated", overwrite: true);
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
-            // Unreadable: leave it where it is rather than lose it.
-            return false;
+            // Keep the source available when it cannot be read or fully migrated.
         }
+    }
 
-        if (legacy is null) return false;
-
-        CarryOverSubmissions(legacy);
-
-        foreach (var report in legacy.Reports)
+    private void MergeLegacyReports(List<DeliveryReport> reports, JsonElement[] storedReports, string sourceHash)
+    {
+        for (var index = 0; index < reports.Count; index++)
         {
+            var report = reports[index];
             var parts = report.Lines.GroupBy(l => ProductCatalog.Current(l.Category)).ToList();
 
             foreach (var part in parts)
             {
-                FileOf(part.Key).Reports.Add(new DeliveryReport
+                var hasStoredId = parts.Count == 1 && index < storedReports.Length
+                    && storedReports[index].TryGetProperty("Id", out var idProperty)
+                    && idProperty.ValueKind == JsonValueKind.String && report.Id != Guid.Empty;
+                var id = hasStoredId ? report.Id : new Guid(SHA256.HashData(Encoding.UTF8.GetBytes(
+                    FormattableString.Invariant($"{sourceHash}:{index}:{(int)part.Key}"))).AsSpan(0, 16));
+                var destination = FileOf(part.Key).Reports;
+                if (destination.Any(existing => existing.Id == id)) continue;
+
+                destination.Add(new DeliveryReport
                 {
-                    // A report that was of one category keeps its identity.
-                    Id = parts.Count == 1 ? report.Id : Guid.NewGuid(),
+                    Id = id,
+                    IsDeleted = report.IsDeleted,
                     Category = part.Key,
                     ReportDate = report.ReportDate,
                     Number = report.Number,
@@ -270,17 +348,6 @@ public class AppDataStore
                 });
             }
         }
-
-        foreach (var (key, seed) in legacy.CategoryState)
-        {
-            if (!Enum.TryParse<ProductCategory>(key, out var category)) continue;
-
-            var file = FileOf(category);
-            file.LabNoSeed ??= seed;
-        }
-
-        File.Move(LegacyFilePath, LegacyFilePath + ".migrated", overwrite: true);
-        return true;
     }
 
     /// <summary>
@@ -322,31 +389,46 @@ public class AppDataStore
         state.Submissions = null;
     }
 
-    private static CategoryFile Load(ProductCategory category)
+    private CategoryFile Load(ProductCategory category)
     {
         var path = PathOf(category);
 
         try
         {
-            if (File.Exists(path))
-            {
-                var loaded = JsonSerializer.Deserialize<CategoryFile>(File.ReadAllText(path), JsonOptions);
-                if (loaded is not null) return loaded;
-            }
+            var loaded = JsonSerializer.Deserialize<CategoryFile>(File.ReadAllText(path), JsonOptions);
+            if (loaded?.Reports is { } reports && reports.All(IsReadableReport)) return loaded;
+            _unreadableCategories.Add(category);
         }
-        catch (Exception)
+        catch (FileNotFoundException) { }
+        catch (DirectoryNotFoundException) { }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
-            // Corrupt or unreadable file: start the category fresh rather than
-            // crash the form.
+            _unreadableCategories.Add(category);
         }
 
         return new CategoryFile();
     }
 
+    private static bool IsReadableReport(DeliveryReport? report) => report?.Lines is { } lines
+        && lines.All(line => line is not null && line.ProductCode is not null && line.Unit is not null);
+
     private void Save(ProductCategory category)
     {
-        Directory.CreateDirectory(StateDirectory);
+        if (_unreadableCategories.Contains(category))
+            throw new IOException($"فایل تاریخچه خوانده نشد و برای حفظ داده‌ها بازنویسی نشد: {PathOf(category)}");
+
+        Directory.CreateDirectory(_stateDirectory);
         var json = JsonSerializer.Serialize(FileOf(category), JsonOptions);
-        File.WriteAllText(PathOf(category), json);
+        var path = PathOf(category);
+        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllText(temporary, json);
+            File.Move(temporary, path, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temporary)) File.Delete(temporary);
+        }
     }
 }

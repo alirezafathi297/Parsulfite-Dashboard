@@ -11,17 +11,20 @@
     <ApplicationTitle>پارس سولفیت - گزارش روزانه تحویل</ApplicationTitle>
     <NeutralLanguage>fa</NeutralLanguage>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
-    <Version>1.0.1</Version>
-    <InformationalVersion>1.0.1-beta</InformationalVersion>
+    <Version>1.1.1</Version>
+    <InformationalVersion>demo-1.1.1</InformationalVersion>
   </PropertyGroup>
 
   <ItemGroup>
     <Resource Include="Assets\logo.png" />
+    <Resource Include="Assets\detergent-recipes.json" />
     <!-- The company's own report workbook, filled in at export time. -->
     <Resource Include="Assets\report-template.xlsx" />
     <!-- The mark the report prints, lifted out of that workbook so the preview
          shows the same letterhead as the page that comes out of Excel. -->
     <Resource Include="Assets\report-logo.jpeg" />
+    <!-- The daily report's original Persian typefaces travel with the app. -->
+    <Resource Include="Assets\Fonts\*.ttf" />
     <!-- Signature artwork. The glob keeps the build working before the files
          are added; a missing asset simply shows an empty signature box. -->
     <Resource Include="Assets\signature-*.png" />

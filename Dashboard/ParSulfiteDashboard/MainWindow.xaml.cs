@@ -14,10 +14,7 @@ namespace ParSulfiteDashboard;
 /// </summary>
 public partial class MainWindow : Window
 {
-    private enum AppPage { DeliveryEntry, TagMaker }
-
-    /// <summary>Must match NavDrawer.Width — it is how far the panel slides.</summary>
-    private const double DrawerWidth = 272;
+    private enum AppPage { DeliveryEntry, MaterialRequest, DetergentIngredients, TagMaker }
 
     private const double ScrimOpacity = 0.35;
 
@@ -26,6 +23,8 @@ public partial class MainWindow : Window
     private readonly AppDataStore _dataStore = new();
 
     private readonly DeliveryEntryView _deliveryEntryView;
+    private readonly MaterialRequestView _materialRequestView;
+    private DetergentIngredientsView? _detergentIngredientsView;
     private readonly TagMakerView _tagMakerView;
 
     public MainWindow()
@@ -34,6 +33,7 @@ public partial class MainWindow : Window
         FitToScreen();
 
         _deliveryEntryView = new DeliveryEntryView(_dataStore);
+        _materialRequestView = new MaterialRequestView();
         _tagMakerView = new TagMakerView();
 
         Navigate(AppPage.DeliveryEntry);
@@ -58,13 +58,27 @@ public partial class MainWindow : Window
     {
         // Pages are kept alive rather than rebuilt, so a half-filled form
         // survives a trip to the other page.
-        PageHost.Content = page == AppPage.DeliveryEntry ? _deliveryEntryView : _tagMakerView;
+        PageHost.Content = page switch
+        {
+            AppPage.DeliveryEntry => _deliveryEntryView,
+            AppPage.MaterialRequest => _materialRequestView,
+            AppPage.DetergentIngredients => _detergentIngredientsView ??= new DetergentIngredientsView(),
+            _ => _tagMakerView,
+        };
 
-        var subtitle = page == AppPage.DeliveryEntry ? "فرم ثبت تحویل روزانه" : "ساخت اتیکت محصول";
+        var subtitle = page switch
+        {
+            AppPage.DeliveryEntry => "فرم ثبت تحویل روزانه",
+            AppPage.MaterialRequest => "فرم ثبت درخواست مواد اولیه از انبار",
+            AppPage.DetergentIngredients => "مقادیر مواد اولیه شوینده",
+            _ => "ساخت اتیکت محصول",
+        };
         HeaderSubtitle.Text = subtitle;
         Title = $"پارس سولفیت - {subtitle}";
 
         DeliveryEntryNavItem.Tag = page == AppPage.DeliveryEntry ? "active" : null;
+        MaterialRequestNavItem.Tag = page == AppPage.MaterialRequest ? "active" : null;
+        DetergentIngredientsNavItem.Tag = page == AppPage.DetergentIngredients ? "active" : null;
         TagMakerNavItem.Tag = page == AppPage.TagMaker ? "active" : null;
 
         CloseDrawer();
@@ -73,6 +87,10 @@ public partial class MainWindow : Window
     private void DeliveryEntryNavItem_Click(object sender, RoutedEventArgs e) => Navigate(AppPage.DeliveryEntry);
 
     private void TagMakerNavItem_Click(object sender, RoutedEventArgs e) => Navigate(AppPage.TagMaker);
+
+    private void MaterialRequestNavItem_Click(object sender, RoutedEventArgs e) => Navigate(AppPage.MaterialRequest);
+
+    private void DetergentIngredientsNavItem_Click(object sender, RoutedEventArgs e) => Navigate(AppPage.DetergentIngredients);
 
     private void MenuButton_Click(object sender, RoutedEventArgs e)
     {
@@ -99,7 +117,7 @@ public partial class MainWindow : Window
         NavDrawer.Visibility = Visibility.Visible;
         Scrim.Visibility = Visibility.Visible;
 
-        DrawerTransform.BeginAnimation(TranslateTransform.XProperty, Slide(DrawerWidth, 0));
+        DrawerTransform.BeginAnimation(TranslateTransform.XProperty, Slide(NavDrawer.Width, 0));
         Scrim.BeginAnimation(OpacityProperty, Slide(0, ScrimOpacity));
 
         NavDrawer.Focus();
@@ -111,7 +129,7 @@ public partial class MainWindow : Window
 
         // Collapse only once the panel is off-screen, otherwise it vanishes
         // mid-slide instead of sliding out.
-        var slideOut = Slide(0, DrawerWidth);
+        var slideOut = Slide(0, NavDrawer.Width);
         slideOut.Completed += (_, _) =>
         {
             NavDrawer.Visibility = Visibility.Collapsed;

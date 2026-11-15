@@ -9,7 +9,34 @@ public static class ProductCatalog
     // Product codes are written in capitals on the delivery form.
     public static readonly string[] RavansazCodes = { "PS234-1", "PS234-2", "PSL-1", "PSL-2", "PSL-3", "PSL-4" };
 
-    public static readonly string[] MetabisulfiteCodes = { "SMBS" };
+    public static readonly string[] MetabisulfiteCodes =
+    {
+        "متابی سولفیت سدیم گرید یک",
+        "متابی سولفیت سدیم گرید سه",
+        "سولفیت سدیم گرید یک",
+        "سولفیت سدیم گرید سه",
+        "بی سولفیت مایع",
+        "سولفات سدیم سبک(فروش)",
+    };
+
+    public const string MetabisulfiteJumboUnit = "جامبو یک تنی";
+
+    public static readonly string[] MetabisulfiteUnits =
+    {
+        "کیلوگرم",
+        "کیسه 20kg",
+        "بشکه 200 کیلویی",
+        MetabisulfiteJumboUnit,
+    };
+
+    public static string? RecommendedMetabisulfiteUnit(string? code) => code switch
+    {
+        "متابی سولفیت سدیم گرید یک" or "متابی سولفیت سدیم گرید سه"
+            or "سولفیت سدیم گرید یک" or "سولفیت سدیم گرید سه" => "کیسه 20kg",
+        "بی سولفیت مایع" => "بشکه 200 کیلویی",
+        "سولفات سدیم سبک(فروش)" => "کیلوگرم",
+        _ => null,
+    };
 
     /// <summary>
     /// The weight a روانساز code ends in — «PSL-1» plus «W25» makes
@@ -51,16 +78,29 @@ public static class ProductCatalog
         new("ژیارگل", "ZH"),
         new("کارن", "KA"),
     };
+    public const string ShooyandeDefaultUnit = "جامبو 20 کیسه";
 
-    public static readonly string[] ActiveOptions = Enumerable.Range(1, 17).Select(i => $"A{i}").ToArray();
-
-    public static readonly string[] Units =
+    public static readonly string[] ShooyandeUnits =
     {
-        "جامبو 20 کیسه",
-        "جامبو 45 کیسه",
+        "کیسه ای",
+        ShooyandeDefaultUnit,
+        "جامبو 25 کیسه",
+        "جامبو 30 کیسه",
         "جامبو 50 کیسه",
-        "جامبو یک تنی",
-        "جامبو نیم تنی",
+        "جامبو فله ای",
+        "کیلوگرم",
+    };
+
+    public static bool IsShooyandePs234(string formula) => formula is "PS234" or "PS234-1" or "PS234-2";
+
+    public static string RecommendedShooyandeUnit(string formula, int weight) => weight switch
+    {
+        > 100 => "جامبو فله ای",
+        _ when IsShooyandePs234(formula) => "جامبو 30 کیسه",
+        3 or 5 => "کیسه ای",
+        20 or 25 => "جامبو 25 کیسه",
+        10 => "جامبو 50 کیسه",
+        _ => ShooyandeDefaultUnit,
     };
 
     public static string DisplayName(ProductCategory category) => category switch

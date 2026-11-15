@@ -17,7 +17,8 @@ namespace ParSulfiteDashboard.Services;
 /// Produces the daily delivery report by filling the company's own workbook
 /// (form WAH-FO-21) in place, editing only the cell values and the header
 /// shapes inside the .xlsx package. Everything else — logos, borders, fonts,
-/// column widths, printer settings — is carried over byte for byte.
+/// column widths — is carried over byte for byte. Printing is fitted onto
+/// one A5 landscape page with safe margins for a physical printer.
 ///
 /// Deliberately does not use a spreadsheet library: round-tripping this
 /// template through ClosedXML rewrites its drawing part and loses one of the
@@ -66,14 +67,26 @@ public class ExcelReportService
     /// </summary>
     public void Export(DeliveryReport report, string filePath)
     {
-        File.WriteAllBytes(filePath, ReadResource(TemplateUri)
-            ?? throw new FileNotFoundException("قالب گزارش اکسل در برنامه یافت نشد."));
-
-        using var archive = ZipFile.Open(filePath, ZipArchiveMode.Update);
-
-        var signatures = FillSheet(archive, report);
-        SetPrintArea(archive, BlockHeight);
-        PatchDrawing(archive, report.ReportDate, report.Number, 1, signatures);
+        var template = ReadResource(TemplateUri)
+            ?? throw new FileNotFoundException("قالب گزارش اکسل در برنامه یافت نشد.");
+        var destination = Path.GetFullPath(filePath);
+        var temporary = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllBytes(temporary, template);
+            using (var archive = ZipFile.Open(temporary, ZipArchiveMode.Update))
+            {
+                var signatures = FillSheet(archive, report);
+                SetPrintArea(archive, BlockHeight);
+                ConfigureVoucherPrinting(archive);
+                PatchDrawing(archive, report.ReportDate, report.Number, 1, signatures);
+            }
+            File.Move(temporary, destination, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temporary)) File.Delete(temporary);
+        }
     }
 
     /// <summary>Bytes of a resource compiled into the app, or null when it is missing.</summary>
@@ -131,7 +144,7 @@ public class ExcelReportService
                 if (i >= entries.Count) continue;
 
                 var record = entries[i];
-                SetNumber(sheetData, ColLabNo + row, record.LabNo);
+                if (record.LabNo > 0) SetNumber(sheetData, ColLabNo + row, record.LabNo);
                 SetText(sheetData, ColUnit + row, record.Unit);
                 SetNumber(sheetData, ColQuantity + row, record.Quantity);
                 SetText(sheetData, ColDescription + row, record.ProductCode);
@@ -142,10 +155,40 @@ public class ExcelReportService
             if (b == 0) CollectSignatures(signatures, top, report);
         }
 
+        ApplyPersianDescriptionStyle(archive, sheetData, report);
         FitToOnePage(document);
 
         WriteEntry(archive, SheetPart, document.ToString(SaveOptions.DisableFormatting));
         return signatures;
+    }
+
+    private static void ApplyPersianDescriptionStyle(ZipArchive archive, XElement sheetData, DeliveryReport report)
+    {
+        var rows = report.Lines.Select((line, index) => (line, row: FirstDataRow + index))
+            .Where(item => item.line.ProductCode.Any(character => character is >= '\u0600' and <= '\u06FF')).ToList();
+        if (rows.Count == 0) return;
+        var entry = archive.GetEntry("xl/styles.xml") ?? throw new InvalidDataException("قالب اکسل فاقد قالب‌بندی است.");
+        var styles = XDocument.Parse(ReadEntry(entry));
+        var fonts = styles.Root!.Element(Main + "fonts")!;
+        var formats = styles.Root.Element(Main + "cellXfs")!;
+        var baseIndex = (int?)FindCell(sheetData, ColDescription + FirstDataRow)?.Attribute("s") ?? 0;
+        var format = new XElement(formats.Elements(Main + "xf").ElementAt(baseIndex));
+        var fontIndex = fonts.Elements(Main + "font").Count();
+        fonts.Add(new XElement(Main + "font", new XElement(Main + "b"), new XElement(Main + "sz", new XAttribute("val", 20)),
+            new XElement(Main + "color", new XAttribute("rgb", "FF000000")),
+            new XElement(Main + "name", new XAttribute("val", "B Zar")), new XElement(Main + "charset", new XAttribute("val", 178))));
+        fonts.SetAttributeValue("count", fontIndex + 1);
+        format.SetAttributeValue("fontId", fontIndex);
+        format.SetAttributeValue("applyFont", 1);
+        format.SetAttributeValue("applyAlignment", 1);
+        format.Element(Main + "alignment")?.Remove();
+        format.Add(new XElement(Main + "alignment", new XAttribute("horizontal", "right"), new XAttribute("vertical", "center"),
+            new XAttribute("readingOrder", 2), new XAttribute("shrinkToFit", 1)));
+        var styleIndex = formats.Elements(Main + "xf").Count();
+        formats.Add(format);
+        formats.SetAttributeValue("count", styleIndex + 1);
+        foreach (var item in rows) FindCell(sheetData, ColDescription + item.row)?.SetAttributeValue("s", styleIndex);
+        WriteEntry(archive, "xl/styles.xml", styles.ToString(SaveOptions.DisableFormatting));
     }
 
     /// <summary>
@@ -313,6 +356,49 @@ public class ExcelReportService
         root.Element(Main + "sheets")!.AddAfterSelf(definedNames);
 
         WriteEntry(archive, WorkbookPart, document.ToString(SaveOptions.DisableFormatting));
+    }
+
+    /// <summary>Fits the exported voucher onto one page instead of printing edge to edge.</summary>
+    private static void ConfigureVoucherPrinting(ZipArchive archive)
+    {
+        var entry = archive.GetEntry(SheetPart)
+            ?? throw new InvalidDataException("قالب اکسل ساختار مورد انتظار را ندارد.");
+        var document = XDocument.Parse(ReadEntry(entry));
+        var root = document.Root!;
+
+        var sheetProperties = root.Element(Main + "sheetPr");
+        if (sheetProperties is null)
+        {
+            sheetProperties = new XElement(Main + "sheetPr");
+            root.AddFirst(sheetProperties);
+        }
+        var setupProperties = sheetProperties.Element(Main + "pageSetUpPr");
+        if (setupProperties is null)
+        {
+            setupProperties = new XElement(Main + "pageSetUpPr");
+            sheetProperties.Add(setupProperties);
+        }
+        setupProperties.SetAttributeValue("fitToPage", "1");
+
+        // The company's template has these elements already, in schema order.
+        var margins = root.Element(Main + "pageMargins")
+            ?? throw new InvalidDataException("حاشیه‌های چاپ قالب اکسل یافت نشد.");
+        foreach (var side in new[] { "left", "right", "top", "bottom" })
+            margins.SetAttributeValue(side, "0.2"); // Inches: 5.08 mm.
+
+        var setup = root.Element(Main + "pageSetup")
+            ?? throw new InvalidDataException("تنظیمات چاپ قالب اکسل یافت نشد.");
+        setup.SetAttributeValue("paperSize", "11"); // A5.
+        setup.SetAttributeValue("orientation", "landscape");
+        setup.SetAttributeValue("fitToWidth", "1");
+        setup.SetAttributeValue("fitToHeight", "1");
+        setup.Attribute("scale")?.Remove();
+        // Do not reuse the template author's cached printer DEVMODE, which
+        // can override paper/scaling for a different printer.
+        XNamespace relationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+        setup.Attribute(relationships + "id")?.Remove();
+
+        WriteEntry(archive, SheetPart, document.ToString(SaveOptions.DisableFormatting));
     }
 
     /// <summary>

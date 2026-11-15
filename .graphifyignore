@@ -1,0 +1,12 @@
+# Keep the graph focused on maintained project sources.
+.git/
+.claude/
+.codex/
+.graphify-venv/
+graphify-out/
+**/bin/
+**/obj/
+**/.vs/
+**/publish/
+Files/
+**/Assets/

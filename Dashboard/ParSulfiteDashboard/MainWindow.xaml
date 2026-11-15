@@ -43,7 +43,7 @@
         <!-- One row of the drawer. Tag="active" marks the page being shown. -->
         <Style x:Key="NavItem" TargetType="Button">
             <Setter Property="FontFamily" Value="{StaticResource PersianFont}" />
-            <Setter Property="FontSize" Value="15" />
+            <Setter Property="FontSize" Value="18" />
             <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="Margin" Value="0,0,0,6" />
@@ -52,7 +52,8 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="border" Background="Transparent" CornerRadius="8" Padding="14,12">
-                            <ContentPresenter VerticalAlignment="Center" />
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
@@ -96,7 +97,7 @@
                         </Border>
                         <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
                             <TextBlock Text="پارس سولفیت شیمیایی" FontSize="19" FontWeight="Bold" Foreground="White" TextWrapping="Wrap" />
-                            <TextBlock x:Name="HeaderSubtitle" FontSize="13" Foreground="{StaticResource BrandTintBrush}"
+                            <TextBlock x:Name="HeaderSubtitle" FontSize="15" Foreground="{StaticResource BrandTintBrush}"
                                        Margin="0,3,0,0" TextWrapping="Wrap" />
                         </StackPanel>
                     </StackPanel>
@@ -110,11 +111,11 @@
         <Rectangle x:Name="Scrim" Fill="#0F172A" Opacity="0" Visibility="Collapsed"
                    MouseLeftButtonDown="Scrim_MouseLeftButtonDown" />
 
-        <Border x:Name="NavDrawer" Width="272" HorizontalAlignment="Right" Visibility="Collapsed"
+        <Border x:Name="NavDrawer" Width="304" HorizontalAlignment="Right" Visibility="Collapsed"
                 Background="{StaticResource CardBrush}" BorderBrush="#E2E8F0" BorderThickness="1,0,0,0"
                 FlowDirection="RightToLeft">
             <Border.RenderTransform>
-                <TranslateTransform x:Name="DrawerTransform" X="272" />
+                <TranslateTransform x:Name="DrawerTransform" />
             </Border.RenderTransform>
             <Border.Effect>
                 <DropShadowEffect Color="#0F172A" BlurRadius="20" ShadowDepth="0" Opacity="0.18" />
@@ -127,7 +128,7 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="منو" FontSize="15" FontWeight="Bold"
+                        <TextBlock Grid.Column="0" Text="منو" FontSize="19" FontWeight="Bold"
                                    VerticalAlignment="Center" Foreground="{StaticResource BrandDarkBrush}" />
                         <Button Grid.Column="1" Content="✕" TabIndex="1" FontSize="15" Width="32" Height="32"
                                 Style="{StaticResource BannerIconButton}"
@@ -142,16 +143,44 @@
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="📋" FontSize="17" VerticalAlignment="Center" />
                             <TextBlock Text="فرم ثبت تحویل روزانه" Margin="10,0,0,0" VerticalAlignment="Center"
+                                       FontSize="{Binding FontSize, RelativeSource={RelativeSource AncestorType=Button}}"
                                        Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                                        FontWeight="{Binding FontWeight, RelativeSource={RelativeSource AncestorType=Button}}" />
                         </StackPanel>
                     </Button>
 
-                    <Button x:Name="TagMakerNavItem" Style="{StaticResource NavItem}" TabIndex="3"
+                    <Button x:Name="MaterialRequestNavItem" Style="{StaticResource NavItem}" TabIndex="3"
+                            Click="MaterialRequestNavItem_Click" AutomationProperties.Name="فرم ثبت درخواست مواد اولیه از انبار">
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition /></Grid.ColumnDefinitions>
+                            <TextBlock Text="&#xE8A5;" FontFamily="Segoe MDL2 Assets" FontSize="17" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="فرم ثبت درخواست مواد اولیه از انبار" TextWrapping="Wrap"
+                                       Margin="10,0,0,0" VerticalAlignment="Center"
+                                       FontSize="{Binding FontSize, RelativeSource={RelativeSource AncestorType=Button}}"
+                                       Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                       FontWeight="{Binding FontWeight, RelativeSource={RelativeSource AncestorType=Button}}" />
+                        </Grid>
+                    </Button>
+
+                    <Button x:Name="DetergentIngredientsNavItem" Style="{StaticResource NavItem}" TabIndex="4"
+                            Click="DetergentIngredientsNavItem_Click" AutomationProperties.Name="مقادیر مواد اولیه شوینده">
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition /></Grid.ColumnDefinitions>
+                            <TextBlock Text="&#xE9D5;" FontFamily="Segoe MDL2 Assets" FontSize="17" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="مقادیر مواد اولیه شوینده" TextWrapping="Wrap"
+                                       Margin="10,0,0,0" VerticalAlignment="Center"
+                                       FontSize="{Binding FontSize, RelativeSource={RelativeSource AncestorType=Button}}"
+                                       Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                       FontWeight="{Binding FontWeight, RelativeSource={RelativeSource AncestorType=Button}}" />
+                        </Grid>
+                    </Button>
+
+                    <Button x:Name="TagMakerNavItem" Style="{StaticResource NavItem}" TabIndex="5"
                             Click="TagMakerNavItem_Click">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="🏷" FontSize="17" VerticalAlignment="Center" />
                             <TextBlock Text="ساخت اتیکت محصول" Margin="10,0,0,0" VerticalAlignment="Center"
+                                       FontSize="{Binding FontSize, RelativeSource={RelativeSource AncestorType=Button}}"
                                        Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                                        FontWeight="{Binding FontWeight, RelativeSource={RelativeSource AncestorType=Button}}" />
                         </StackPanel>

@@ -41,7 +41,7 @@
                     BorderBrush="#E2E8F0" BorderThickness="0,1,0,0" Padding="18,10">
                 <Grid FlowDirection="RightToLeft">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="400" />
+                        <ColumnDefinition Width="{StaticResource FormPanelWidth}" />
                         <ColumnDefinition Width="14" />
                         <ColumnDefinition Width="*" MinWidth="240" />
                         <!-- The history button's own column, at the far physical left
@@ -71,7 +71,7 @@
                              fixed-width column opens a gap between them. The panel
                              packs from the right-to-left start, so this margin is
                              the space to the button beside it, and the little the
-                             three of them run past 400px spills into the gutter
+                             three of them run past the form column spills into the gutter
                              rather than crowding anything. -->
                         <ToggleButton x:Name="CutGuidesBox" TabIndex="33" IsChecked="True"
                                       VerticalAlignment="Center" Margin="16,0,0,0"
@@ -150,13 +150,18 @@
 
             <Grid FlowDirection="RightToLeft" Margin="18,18,18,0">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="400" />
+                    <ColumnDefinition Width="{StaticResource FormPanelWidth}" />
                     <ColumnDefinition Width="14" />
                     <ColumnDefinition Width="*" MinWidth="240" />
                 </Grid.ColumnDefinitions>
 
                 <!-- Fields -->
                 <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <ScrollViewer.Resources>
+                        <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                            <Setter Property="FontSize" Value="16" />
+                        </Style>
+                    </ScrollViewer.Resources>
                     <StackPanel>
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
@@ -248,7 +253,7 @@
 
                                 <Border Background="{StaticResource BrandLightBrush}" CornerRadius="8" Padding="10,8"
                                         BorderBrush="{StaticResource BorderBrushColor}" BorderThickness="1">
-                                    <TextBlock x:Name="ListSummaryText" TextWrapping="Wrap" FontSize="12.5"
+                                    <TextBlock x:Name="ListSummaryText" TextWrapping="Wrap" FontSize="15"
                                                Foreground="{StaticResource BrandDarkBrush}" />
                                 </Border>
                             </StackPanel>
@@ -354,7 +359,7 @@
                                           VerticalContentAlignment="Center"
                                           Checked="Field_Changed" Unchecked="Field_Changed">
                                     <TextBlock Text="تکرار شماره در هر سطر (۱ ۱ / ۲ ۲) — دو اتیکت برای هر شماره"
-                                               TextWrapping="Wrap" FontSize="13" Margin="6,0,0,0" />
+                                               TextWrapping="Wrap" FontSize="15" Margin="6,0,0,0" />
                                 </CheckBox>
 
                                 <!-- Works either way the numbers are repeated: with two
@@ -365,12 +370,12 @@
                                           ToolTip="همهٔ برگ‌های این چاپ را به ترتیب روی هم بگذارید، یک‌جا از خط عمودی وسط ببرید، دستهٔ چپ را روی دستهٔ راست بگذارید و بعد دو برش افقی بزنید. سه دستهٔ به‌دست‌آمده را از بالا به پایین روی هم بگذارید: شماره‌ها پشت سر هم است."
                                           Checked="Field_Changed" Unchecked="Field_Changed">
                                     <TextBlock Text="چیدمان شماره‌ها بر اساس ترتیب برش — بعد از برش، اتیکت‌ها مرتب است"
-                                               TextWrapping="Wrap" FontSize="13" Margin="6,0,0,0" />
+                                               TextWrapping="Wrap" FontSize="15" Margin="6,0,0,0" />
                                 </CheckBox>
 
                                 <Border Background="{StaticResource BrandLightBrush}" CornerRadius="8" Padding="10,8"
                                         BorderBrush="{StaticResource BorderBrushColor}" BorderThickness="1">
-                                    <TextBlock x:Name="RunSummaryText" TextWrapping="Wrap" FontSize="12.5"
+                                    <TextBlock x:Name="RunSummaryText" TextWrapping="Wrap" FontSize="15"
                                                Foreground="{StaticResource BrandDarkBrush}" />
                                 </Border>
                             </StackPanel>
@@ -438,7 +443,7 @@
 
                                     <Border Background="{StaticResource BrandLightBrush}" CornerRadius="8" Padding="10,8"
                                             BorderBrush="{StaticResource BorderBrushColor}" BorderThickness="1">
-                                        <TextBlock x:Name="CommentPreviewText" TextWrapping="Wrap" FontSize="12.5"
+                                        <TextBlock x:Name="CommentPreviewText" TextWrapping="Wrap" FontSize="15"
                                                    Foreground="{StaticResource BrandDarkBrush}" />
                                     </Border>
                                 </StackPanel>

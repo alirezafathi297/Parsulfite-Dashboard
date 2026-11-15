@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../ParSulfiteDashboard/ParSulfiteDashboard.csproj" />
+    <Resource Include="../../ParSulfiteDashboard/Assets/*" Link="Assets/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

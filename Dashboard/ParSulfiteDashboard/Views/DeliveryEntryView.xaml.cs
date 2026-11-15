@@ -4,7 +4,6 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Printing;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
 using System.Windows;
@@ -13,6 +12,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using ParSulfiteDashboard.Controls;
 using ParSulfiteDashboard.Models;
 using ParSulfiteDashboard.Services;
@@ -66,6 +66,7 @@ public partial class DeliveryEntryView : UserControl
 
     /// <summary>A شوینده code as <see cref="ShooyandeProductCode"/> makes it, e.g. SL-F02-A5-W17.</summary>
     private static readonly Regex ShooyandeCode = new(@"^([A-Z]+)-F(\d{2})-(A\d+)-W(\d+)$");
+    private static readonly Regex ShooyandeFormula = new(@"^([A-Z]+)-F(\d{1,2})-A(\d{1,2})$");
 
     private enum SignatureRole { LabOfficer, WarehouseReceiver, ProductionDeliverer }
 
@@ -75,6 +76,12 @@ public partial class DeliveryEntryView : UserControl
     private Dictionary<SignatureRole, SignatureSlot> _signatureSlots = new();
     private ProductCategory? _selectedCategory;
 
+    private sealed record HistoryHeader(DateTime Date, string Number);
+    private sealed record HistoryFields(string Formula, string Weight,
+        object? Code, object? RavansazWeight, string CustomWeight, object? Unit, string CustomUnit,
+        string Quantity, string LabNo, int? EditingIndex);
+    private bool _rememberHistoryDrafts;
+
     /// <summary>
     /// One category's report as it is being filled. روانساز, شوینده and متابی
     /// سولفیت are reported on forms of their own, so each keeps its own page —
@@ -82,6 +89,8 @@ public partial class DeliveryEntryView : UserControl
     /// </summary>
     private sealed class ReportPage
     {
+        public HistoryHeader? Header { get; set; }
+        public HistoryFields? Fields { get; set; }
         /// <summary>The lines added so far, in row order.</summary>
         public List<ReportLine> Lines { get; } = new();
 
@@ -119,7 +128,11 @@ public partial class DeliveryEntryView : UserControl
     private const double SuggestionClearance = 52;
 
     /// <summary>The suggestion shows only while the page has nothing of its own.</summary>
-    private bool ShowingSuggestion => Page.SuggestionOffered && Page.Lines.Count == 0 && Page.SuggestedLines.Count > 0;
+    private bool ShowSuggestion(int pendingCount) =>
+        pendingCount == 0 && Page.SuggestionOffered && Page.Lines.Count == 0 && Page.SuggestedLines.Count > 0;
+
+    private int CurrentLabNo => _selectedCategory != ProductCategory.Metabisulfite
+        && TryParseCount(LabNoBox.Text, out var labNo) ? labNo : 0;
 
     /// <summary>
     /// True until the constructor finishes. Property values set in XAML raise
@@ -134,6 +147,8 @@ public partial class DeliveryEntryView : UserControl
 
     private double _zoomLevel = 1.0;
     private bool _isSettingZoomBox;
+    private DateTime _systemDay = DateTime.Today;
+    private int _automaticReportNumber;
     private const double ZoomStep = 0.1;
     private const double MinZoom = 0.5;
     private const double MaxZoom = 3.0;
@@ -147,13 +162,12 @@ public partial class DeliveryEntryView : UserControl
         InitializePersianDatePicker();
         InitializeSignatureSlots();
 
-        BrandBox.ItemsSource = ProductCatalog.ShooyandeBrands;
-        ActiveBox.ItemsSource = ProductCatalog.ActiveOptions;
-
         RavansazWeightBox.ItemsSource = WithCustom(ProductCatalog.RavansazWeights);
         RavansazWeightBox.SelectedIndex = 0;
 
         BuildProductRows();
+        BuildShooyandeRows();
+        BuildMetabisulfiteRows();
 
         // Everything from here on works on controls the XAML has finished
         // building, so the change events they raise are safe to run.
@@ -165,6 +179,15 @@ public partial class DeliveryEntryView : UserControl
         foreach (var category in AppDataStore.Categories) LoadSuggestion(category);
         ApplyZoom();
         RefreshPage();
+
+        var dayTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
+        dayTimer.Tick += (_, _) => RefreshSystemDay(DateTime.Today);
+        Loaded += (_, _) =>
+        {
+            RefreshSystemDay(DateTime.Today);
+            dayTimer.Start();
+        };
+        Unloaded += (_, _) => dayTimer.Stop();
     }
 
     /// <summary>
@@ -176,34 +199,38 @@ public partial class DeliveryEntryView : UserControl
         var page = _pages[category];
         var latest = _dataStore.LatestReport(category);
 
-        page.SuggestedLines = latest?.Lines.Select(line => new ReportLine
-        {
-            Category = ProductCatalog.Current(line.Category),
-            ProductCode = line.ProductCode,
-            Quantity = line.Quantity,
-            Unit = line.Unit,
-            LabNo = line.LabNo,
-        }).ToList() ?? new List<ReportLine>();
+        page.SuggestedLines = latest?.Lines.Select(line => CopyLine(line)).ToList() ?? new List<ReportLine>();
 
         page.SuggestedFrom = latest?.ReportDate ?? default;
         page.SuggestionOffered = page.SuggestedLines.Count > 0;
     }
 
     /// <summary>
-    /// Makes the suggestion this report's own lines — what writing in one of
-    /// them, or filing the page as it stands, both mean.
+    /// Makes the suggestion this report's own lines when the operator accepts or edits it.
     /// </summary>
     private void TakeUpSuggestion()
     {
-        if (!ShowingSuggestion) return;
+        if (!ShowSuggestion(PendingLines().Count)) return;
 
-        Page.Lines.AddRange(Page.SuggestedLines);
+        Page.Lines.AddRange(SuggestedReportLines());
         Page.SuggestionOffered = false;
-
-        // Their Lab.No came from another day; this report's numbers stand.
-        foreach (var line in Page.Lines)
-            line.LabNo = _dataStore.GetLabNoForToday(line.Category, GetSelectedDate());
     }
+
+    private IEnumerable<ReportLine> SuggestedReportLines()
+    {
+        var labNo = CurrentLabNo;
+        return Page.SuggestedLines.Select(line => CopyLine(line, labNo));
+    }
+
+    private static ReportLine CopyLine(ReportLine line, int? labNo = null) => new()
+    {
+        Category = ProductCatalog.Current(line.Category),
+        ProductCode = line.ProductCode,
+        Quantity = line.Quantity,
+        Unit = line.Category == ProductCategory.Metabisulfite && line.Unit == "جامبو فله ای"
+            ? ProductCatalog.MetabisulfiteJumboUnit : line.Unit,
+        LabNo = labNo ?? line.LabNo,
+    };
 
     private void DismissSuggestion_Click(object sender, RoutedEventArgs e)
     {
@@ -217,13 +244,17 @@ public partial class DeliveryEntryView : UserControl
         RefreshPage();
     }
 
-    private void Field_Changed(object sender, RoutedEventArgs e) => RefreshPreview();
+    private void Field_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_selectedCategory == ProductCategory.Shooyande) UpdateShooyandeRows();
+        RefreshPreview();
+    }
 
     // -------------------------------------------------------------- روانساز
 
     /// <summary>One product's row on the روانساز list.</summary>
     private sealed record ProductRow(
-        string Code, Border Row, TextBlock Label, ComboBox Weight, TextBox Quantity, ComboBox Unit);
+        ComboBox Code, Border Row, ComboBox Weight, TextBox Quantity, ComboBox Unit, Button Remove);
 
     private readonly List<ProductRow> _productRows = new();
 
@@ -232,7 +263,7 @@ public partial class DeliveryEntryView : UserControl
     /// The count sits beside the code because it is the one thing usually
     /// typed; weight and unit mostly stay as they come.
     /// </summary>
-    private static readonly double[] ProductColumns = { 64, 6, 58, 6, 76, 6, 0 };
+    private static readonly double[] ProductColumns = { 96, 4, 50, 4, 78, 4, 0, 4, 24 };
 
     private static readonly FontFamily LatinFont = new("Segoe UI,Tahoma,Arial");
 
@@ -249,8 +280,8 @@ public partial class DeliveryEntryView : UserControl
     }
 
     /// <summary>
-    /// Lists every روانساز product with its own weight, count and unit, so a
-    /// day's delivery is filled in on one list rather than a product at a time.
+    /// Starts the روانساز table with one product picker and its quantity,
+    /// weight and unit. More editable rows are added as needed.
     /// </summary>
     private void BuildProductRows()
     {
@@ -270,79 +301,125 @@ public partial class DeliveryEntryView : UserControl
 
         RavansazRows.Children.Add(new Border { Style = (Style)FindResource("TableHead"), Child = header });
 
-        foreach (var code in ProductCatalog.RavansazCodes)
+        AddProductRow();
+    }
+
+    private ProductRow? AddProductRow(string? selectedCode = null)
+    {
+        if (_productRows.Count >= DeliveryReport.MaxLines) return null;
+
+        selectedCode ??= ProductCatalog.RavansazCodes.FirstOrDefault(code =>
+            !_productRows.Any(row => row.Code.SelectedItem as string == code)) ?? ProductCatalog.RavansazCodes[0];
+
+        var row = ProductGrid();
+        var codePicker = new ComboBox
         {
-            var row = ProductGrid();
+            Style = (Style)FindResource("CellComboBox"),
+            ItemsSource = ProductCatalog.RavansazCodes.Append(selectedCode).Distinct().ToArray(),
+            ItemTemplate = (DataTemplate)FindResource("ProductCodeItem"),
+            FontFamily = LatinFont,
+            FlowDirection = FlowDirection.LeftToRight,
+            Padding = new Thickness(2, 0, 2, 0),
+            SelectedItem = selectedCode,
+        };
 
-            var label = new TextBlock
-            {
-                Text = code,
-                FontFamily = LatinFont,
-                FlowDirection = FlowDirection.LeftToRight,
-                FontSize = 12.5,
-                FontWeight = FontWeights.Bold,
-                VerticalAlignment = VerticalAlignment.Center,
-                Foreground = (Brush)FindResource("TextPrimaryBrush"),
-            };
+        // Weight and unit can still be typed for a one-off delivery.
+        var weight = new ComboBox
+        {
+            Style = (Style)FindResource("CellComboBox"),
+            ItemsSource = ProductCatalog.RavansazWeights,
+            IsEditable = true,
+            FontFamily = LatinFont,
+            FlowDirection = FlowDirection.LeftToRight,
+            FontSize = 15,
+            Padding = new Thickness(2, 0, 2, 0),
+            Text = ProductCatalog.RavansazWeights[0],
+        };
 
-            // Both pickers take a typed value as well as a listed one, so an
-            // odd weight or a one-off unit needs no box of its own.
-            var weight = new ComboBox
-            {
-                Style = (Style)FindResource("CellComboBox"),
-                ItemsSource = ProductCatalog.RavansazWeights,
-                IsEditable = true,
-                FontFamily = LatinFont,
-                FlowDirection = FlowDirection.LeftToRight,
-                Text = ProductCatalog.RavansazWeights[0],
-            };
+        var quantity = new TextBox { Style = (Style)FindResource("CellTextBox"), MaxLength = 6 };
+        quantity.PreviewTextInput += PersianDigitsOnly_PreviewTextInput;
+        quantity.PreviewKeyDown += ProductQuantity_PreviewKeyDown;
+        quantity.TextChanged += Field_Changed;
+        quantity.TextChanged += (_, _) => UpdateProductRows();
 
-            var quantity = new TextBox { Style = (Style)FindResource("CellTextBox"), MaxLength = 6 };
-            quantity.PreviewTextInput += PersianDigitsOnly_PreviewTextInput;
-            quantity.PreviewKeyDown += ProductQuantity_PreviewKeyDown;
-            quantity.TextChanged += Field_Changed;
-            quantity.TextChanged += (_, _) => UpdateProductRows();
+        var unit = new ComboBox
+        {
+            Style = (Style)FindResource("CellComboBox"),
+            ItemsSource = ProductCatalog.RavansazUnits,
+            ItemTemplate = (DataTemplate)FindResource("CompactUnitItem"),
+            IsEditable = true,
+            FontSize = (double)FindResource("CompactUnitFontSize"),
+            Padding = new Thickness(4, 0, 4, 0),
+            Text = ProductCatalog.RecommendedRavansazUnit(selectedCode, NormaliseWeight(weight.Text))
+                ?? ProductCatalog.RavansazUnits[0],
+        };
 
-            var unit = new ComboBox
-            {
-                Style = (Style)FindResource("CellComboBox"),
-                ItemsSource = ProductCatalog.RavansazUnits,
-                IsEditable = true,
-                Text = ProductCatalog.RecommendedRavansazUnit(code, NormaliseWeight(weight.Text))
-                    ?? ProductCatalog.RavansazUnits[0],
-            };
-
-            // A new weight brings the unit it usually goes out in; the unit can
-            // still be changed by hand afterwards.
-            weight.AddHandler(System.Windows.Controls.Primitives.TextBoxBase.TextChangedEvent, new TextChangedEventHandler((_, _) =>
-            {
-                if (ProductCatalog.RecommendedRavansazUnit(code, NormaliseWeight(weight.Text)) is { } recommended)
-                    unit.Text = recommended;
-            }));
-
-            weight.SelectionChanged += Field_Changed;
-            unit.SelectionChanged += Field_Changed;
-            weight.AddHandler(System.Windows.Controls.Primitives.TextBoxBase.TextChangedEvent, new TextChangedEventHandler(Field_Changed));
-            unit.AddHandler(System.Windows.Controls.Primitives.TextBoxBase.TextChangedEvent, new TextChangedEventHandler(Field_Changed));
-
-            Add(label, 0);
-            Add(quantity, 2);
-            Add(weight, 4);
-            Add(unit, 6);
-
-            var line = new Border { Style = (Style)FindResource("TableRow"), Child = row };
-
-            RavansazRows.Children.Add(line);
-            _productRows.Add(new ProductRow(code, line, label, weight, quantity, unit));
-
-            void Add(UIElement element, int column)
-            {
-                Grid.SetColumn(element, column);
-                row.Children.Add(element);
-            }
+        void RecommendUnit()
+        {
+            if (codePicker.SelectedItem is string code &&
+                ProductCatalog.RecommendedRavansazUnit(code, NormaliseWeight(weight.Text)) is { } recommended)
+                unit.Text = recommended;
         }
 
+        codePicker.SelectionChanged += (_, _) =>
+        {
+            RecommendUnit();
+            RefreshPreview();
+        };
+        weight.AddHandler(System.Windows.Controls.Primitives.TextBoxBase.TextChangedEvent,
+            new TextChangedEventHandler((_, _) => RecommendUnit()));
+        weight.SelectionChanged += (_, _) =>
+        {
+            RecommendUnit();
+            RefreshPreview();
+        };
+        unit.SelectionChanged += Field_Changed;
+        weight.AddHandler(System.Windows.Controls.Primitives.TextBoxBase.TextChangedEvent, new TextChangedEventHandler(Field_Changed));
+        unit.AddHandler(System.Windows.Controls.Primitives.TextBoxBase.TextChangedEvent, new TextChangedEventHandler(Field_Changed));
+
+        var remove = new Button
+        {
+            Style = (Style)FindResource("RowDeleteButton"),
+            Width = 24,
+            Height = 28,
+            Margin = new Thickness(0),
+            ToolTip = "حذف ردیف",
+        };
+        Add(codePicker, 0);
+        Add(quantity, 2);
+        Add(weight, 4);
+        Add(unit, 6);
+        Add(remove, 8);
+
+        var line = new Border { Style = (Style)FindResource("TableRow"), Child = row };
+        var productRow = new ProductRow(codePicker, line, weight, quantity, unit, remove);
+        RavansazRows.Children.Add(line);
+        _productRows.Add(productRow);
+        remove.Click += (_, _) =>
+        {
+            if (_productRows.Count <= 1) return;
+            _productRows.Remove(productRow);
+            RavansazRows.Children.Remove(line);
+            UpdateProductRows();
+            RefreshPreview();
+        };
+
         UpdateProductRows();
+        return productRow;
+
+        void Add(UIElement element, int column)
+        {
+            Grid.SetColumn(element, column);
+            row.Children.Add(element);
+        }
+    }
+
+    private void AddProductRow_Click(object sender, RoutedEventArgs e)
+    {
+        var row = AddProductRow();
+        if (row is null) return;
+        row.Code.Focus();
+        row.Code.IsDropDownOpen = true;
     }
 
     /// <summary>
@@ -352,16 +429,22 @@ public partial class DeliveryEntryView : UserControl
     private void UpdateProductRows()
     {
         var filled = 0;
-        foreach (var row in _productRows)
+        for (var index = 0; index < _productRows.Count; index++)
         {
-            var isFilled = TryParseCount(row.Quantity.Text, out _);
+            var row = _productRows[index];
+            var isFilled = !string.IsNullOrWhiteSpace(row.Quantity.Text);
             if (isFilled) filled++;
 
             row.Row.Background = isFilled ? (Brush)FindResource("BrandLightBrush") : Brushes.Transparent;
-            row.Label.Foreground = (Brush)FindResource(isFilled ? "BrandBrush" : "TextPrimaryBrush");
+            row.Code.Foreground = (Brush)FindResource(isFilled ? "BrandBrush" : "TextPrimaryBrush");
+            row.Remove.IsEnabled = _productRows.Count > 1;
+            System.Windows.Automation.AutomationProperties.SetName(row.Code, $"کد کالا ردیف {Persian(index + 1)}");
+            System.Windows.Automation.AutomationProperties.SetName(row.Quantity, $"مقدار ردیف {Persian(index + 1)}");
+            System.Windows.Automation.AutomationProperties.SetName(row.Remove, $"حذف ردیف {Persian(index + 1)}");
         }
 
-        AddRavansazButton.IsEnabled = filled > 0;
+        AddProductRowButton.IsEnabled = _productRows.Count < DeliveryReport.MaxLines;
+        AddRavansazButton.IsEnabled = filled > 0 && Page.Lines.Count < DeliveryReport.MaxLines;
         AddRavansazButton.Content = filled > 1 ? $"افزودن {Persian(filled)} ردیف به برگه" : "افزودن به برگه";
     }
 
@@ -401,23 +484,23 @@ public partial class DeliveryEntryView : UserControl
     /// The lines the روانساز list is holding: one for every row with a count
     /// on it, in the order the products are listed.
     /// </summary>
-    private IEnumerable<ReportLine> ProductRowLines()
+    private List<ReportLine> ProductRowLines() => _productRows
+        .Where(row => !string.IsNullOrWhiteSpace(row.Quantity.Text))
+        .Select(BuildRavansazLine)
+        .ToList();
+
+    private ReportLine BuildRavansazLine(ProductRow row)
     {
-        foreach (var row in _productRows)
+        var code = row.Code.SelectedItem as string;
+        var weight = NormaliseWeight(row.Weight.Text);
+        return new ReportLine
         {
-            if (!TryParseCount(row.Quantity.Text, out var quantity)) continue;
-
-            var weight = NormaliseWeight(row.Weight.Text);
-
-            yield return new ReportLine
-            {
-                Category = ProductCategory.Ravansaz,
-                ProductCode = (weight is null ? row.Code : $"{row.Code}-{weight}").ToUpperInvariant(),
-                Quantity = quantity,
-                Unit = row.Unit.Text.Trim(),
-                LabNo = TryParseCount(LabNoBox.Text, out var labNo) ? labNo : 0,
-            };
-        }
+            Category = ProductCategory.Ravansaz,
+            ProductCode = code is null ? string.Empty : (weight is null ? code : $"{code}-{weight}").ToUpperInvariant(),
+            Quantity = TryParseCount(row.Quantity.Text, out var quantity) ? quantity : 0,
+            Unit = row.Unit.Text.Trim(),
+            LabNo = CurrentLabNo,
+        };
     }
 
     /// <summary>A weight as the code carries it: «۷۵۰» and «w750» both read W750.</summary>
@@ -436,10 +519,17 @@ public partial class DeliveryEntryView : UserControl
     {
         ValidationMessage.Visibility = Visibility.Collapsed;
 
-        var lines = ProductRowLines().ToList();
+        var lines = ProductRowLines();
         if (lines.Count == 0)
         {
             ShowValidationError("مقدار حداقل یک کالا را وارد کنید.");
+            return;
+        }
+
+        for (var index = 0; index < lines.Count; index++)
+        {
+            if (MissingOn(lines[index]) is not { } missing) continue;
+            ShowValidationError($"ردیف {Persian(index + 1)}: {missing} را کامل کنید.");
             return;
         }
 
@@ -466,9 +556,17 @@ public partial class DeliveryEntryView : UserControl
         var split = line.ProductCode.LastIndexOf("-W", StringComparison.OrdinalIgnoreCase);
         var code = split < 0 ? line.ProductCode : line.ProductCode[..split];
 
-        var row = _productRows.FirstOrDefault(r => r.Code.Equals(code, StringComparison.OrdinalIgnoreCase));
+        // Reuse only an empty row, so loading a second delivery of the same
+        // product never overwrites a quantity that is still being entered.
+        var row = _productRows.FirstOrDefault(r => r.Quantity.Text.Trim().Length == 0 &&
+            string.Equals(r.Code.SelectedItem as string, code, StringComparison.OrdinalIgnoreCase))
+            ?? _productRows.FirstOrDefault(r => r.Quantity.Text.Trim().Length == 0)
+            ?? AddProductRow(code);
         if (row is null) return false;
 
+        if (!row.Code.Items.Contains(code))
+            row.Code.ItemsSource = row.Code.Items.Cast<string>().Append(code).ToArray();
+        row.Code.SelectedItem = code;
         row.Weight.Text = split < 0 ? string.Empty : line.ProductCode[(split + 1)..];
         row.Unit.Text = line.Unit;
         row.Quantity.Text = PersianDigits.ToPersian(line.Quantity.ToString());
@@ -483,6 +581,16 @@ public partial class DeliveryEntryView : UserControl
     /// </summary>
     private void AddLine_Click(object sender, RoutedEventArgs e)
     {
+        if (_selectedCategory == ProductCategory.Metabisulfite)
+        {
+            AddMetabisulfiteToSheet_Click(sender, e);
+            return;
+        }
+        if (_selectedCategory == ProductCategory.Shooyande)
+        {
+            AddShooyandeToSheet();
+            return;
+        }
         ValidationMessage.Visibility = Visibility.Collapsed;
 
         if (!TryBuildLine(out var line, out var error))
@@ -529,17 +637,26 @@ public partial class DeliveryEntryView : UserControl
         // A روانساز line goes back onto its own row of the list, which is
         // where it was filled in; taking it off the page is what makes that
         // row the live one again.
-        if (line.Category == ProductCategory.Ravansaz)
+        if (line.Category is ProductCategory.Ravansaz or ProductCategory.Shooyande or ProductCategory.Metabisulfite)
         {
             CategoryBox.SelectedItem = CategoryBox.Items.Cast<ComboBoxItem>()
-                .FirstOrDefault(item => item.Tag as string == nameof(ProductCategory.Ravansaz));
+                .FirstOrDefault(item => item.Tag as string == line.Category.ToString());
 
-            if (TryLoadIntoProductRows(line))
+            var loaded = line.Category switch
+            {
+                ProductCategory.Ravansaz => TryLoadIntoProductRows(line),
+                ProductCategory.Shooyande => TryLoadIntoShooyandeRows(line),
+                _ => TryLoadIntoMetabisulfiteRows(line),
+            };
+            if (loaded)
             {
                 Page.Lines.RemoveAt(index);
                 RefreshPage();
                 return;
             }
+
+            ShowValidationError("همه ردیف‌های ورود کالا پر هستند؛ ابتدا آن‌ها را به برگه اضافه کنید یا یک ردیف را خالی کنید.");
+            return;
         }
 
         Page.EditingIndex = index;
@@ -576,7 +693,7 @@ public partial class DeliveryEntryView : UserControl
     private void StopEditing()
     {
         Page.EditingIndex = null;
-        AddLineButton.Content = "افزودن ردیف";
+        AddLineButton.Content = _selectedCategory == ProductCategory.Shooyande ? "افزودن به برگه" : "افزودن ردیف";
         CancelEditButton.Visibility = Visibility.Collapsed;
     }
 
@@ -594,10 +711,7 @@ public partial class DeliveryEntryView : UserControl
                 var match = ShooyandeCode.Match(line.ProductCode);
                 if (match.Success)
                 {
-                    BrandBox.SelectedItem = ProductCatalog.ShooyandeBrands
-                        .FirstOrDefault(brand => brand.Code == match.Groups[1].Value);
-                    FormulaBox.Text = match.Groups[2].Value;
-                    ActiveBox.SelectedItem = match.Groups[3].Value;
+                    FormulaBox.Text = $"{match.Groups[1].Value}-F{match.Groups[2].Value}-{match.Groups[3].Value}";
                     WeightBox.Text = match.Groups[4].Value;
                 }
             }
@@ -691,7 +805,7 @@ public partial class DeliveryEntryView : UserControl
                 index,
                 Persian(index + 1),
                 line.ProductCode,
-                $"{Persian(line.Quantity)} × {line.Unit}   ·   Lab.No {Persian(line.LabNo)}",
+                $"{Persian(line.Quantity)} × {line.Unit}" + (line.LabNo > 0 ? $"   ·   Lab.No {Persian(line.LabNo)}" : string.Empty),
                 index == Page.EditingIndex ? Color.FromRgb(0xDB, 0xEA, 0xFE) : Colors.Transparent,
                 ProductCatalog.DisplayName(line.Category),
                 tagFill,
@@ -702,26 +816,6 @@ public partial class DeliveryEntryView : UserControl
         // The suggestion asks its question under the sheet, so the list still
         // says it is empty: the faint rows are not lines until taken up.
         LinesEmptyText.Visibility = Page.Lines.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-
-        SuggestionPanel.Visibility = ShowingSuggestion ? Visibility.Visible : Visibility.Collapsed;
-
-        // The suggestion floats over the foot of the preview; the sheet is
-        // lifted clear of it so the form's own footer is not hidden underneath.
-        var clearance = new Thickness(0, 0, 0, ShowingSuggestion ? SuggestionClearance : 0);
-        if (PreviewScroller.Padding != clearance)
-        {
-            PreviewScroller.Padding = clearance;
-
-            // Where the lifted sheet no longer fits, it starts from its head —
-            // the date and number — rather than wherever the scroll was left.
-            PreviewScroller.ScrollToTop();
-        }
-        if (ShowingSuggestion)
-        {
-            SuggestionTitle.Text = $"پیشنهاد از گزارش {PersianDate.Format(Page.SuggestedFrom)}";
-            SuggestionText.Text =
-                $"{Persian(Page.SuggestedLines.Count)} ردیف آن کم‌رنگ روی برگه آمده؛ با نوشتن روی برگه یا ثبت، همین‌ها ثبت می‌شود.";
-        }
 
         // Each tab over the preview says how many lines its page holds, so a
         // page started and left is not forgotten.
@@ -737,6 +831,10 @@ public partial class DeliveryEntryView : UserControl
 
         // A full page takes no more rows; editing one of them still works.
         AddLineButton.IsEnabled = Page.EditingIndex is not null || Page.Lines.Count < DeliveryReport.MaxLines;
+        if (_selectedCategory == ProductCategory.Ravansaz) UpdateProductRows();
+        if (_selectedCategory == ProductCategory.Shooyande) UpdateShooyandeRows();
+
+        if (_selectedCategory == ProductCategory.Metabisulfite) UpdateMetabisulfiteRows();
 
         RefreshPreview();
     }
@@ -760,42 +858,53 @@ public partial class DeliveryEntryView : UserControl
     {
         if (_isInitializing || _isLoadingLine) return;
 
-        // An empty page shows the last report's lines, faint, until they are
-        // written in or dropped.
-        var rows = ShowingSuggestion
-            ? Page.SuggestedLines.Select(ToSuggestedRow).ToList()
+        var pendingLines = PendingLines();
+        var showingSuggestion = ShowSuggestion(pendingLines.Count);
+        SuggestionPanel.Visibility = showingSuggestion ? Visibility.Visible : Visibility.Collapsed;
+        var clearance = new Thickness(0, 0, 0, showingSuggestion ? SuggestionClearance : 0);
+        if (PreviewScroller.Padding != clearance)
+        {
+            PreviewScroller.Padding = clearance;
+            PreviewScroller.ScrollToTop();
+        }
+        if (showingSuggestion)
+        {
+            SuggestionTitle.Text = $"پیشنهاد از گزارش {PersianDate.Format(Page.SuggestedFrom)}";
+            SuggestionText.Text =
+                $"{Persian(Page.SuggestedLines.Count)} ردیف آن کم‌رنگ روی برگه آمده؛ با نوشتن روی برگه یا ثبت، همین‌ها ثبت می‌شود.";
+        }
+
+        var rows = showingSuggestion
+            ? SuggestedReportLines().Select(ToSuggestedRow).ToList()
             : Page.Lines.Select(line => ToRow(line, isPending: false)).ToList();
 
-        // What the fields are holding shows where it would land — but not over
-        // a suggestion, which is a different offer for the same rows.
-        if (!ShowingSuggestion)
+        var editableRows = Math.Min(rows.Count + (pendingLines.Count == 0 ? 1 : 0), DeliveryReport.MaxLines);
+        foreach (var pending in pendingLines)
         {
-            foreach (var pending in PendingLines())
-            {
-                if (Page.EditingIndex is int index && index < rows.Count) rows[index] = ToRow(pending, isPending: true);
-                else if (rows.Count < DeliveryReport.MaxLines) rows.Add(ToRow(pending, isPending: true));
-            }
+            if (Page.EditingIndex is int index && index < rows.Count) rows[index] = ToRow(pending, isPending: true);
+            else if (rows.Count < DeliveryReport.MaxLines) rows.Add(ToRow(pending, isPending: true));
         }
 
         PreviewVoucher.Apply(new DeliveryVoucherSpec
         {
             // The lines on the page — or the suggestion standing in for them —
             // and the empty row under them that starts the next one.
-            EditableRows = Math.Min(rows.Count + 1, DeliveryReport.MaxLines),
+            EditableRows = editableRows,
             ReportDate = GetSelectedDate(),
             // A number still being typed, or not a number at all, shows as empty.
             Number = TryParseReportNumber(out var number) ? number : null,
+            Category = _selectedCategory ?? ProductCategory.Ravansaz,
             Rows = rows,
             LabOfficerSignature = IsSignatureApplied(SignatureRole.LabOfficer),
             WarehouseReceiverSignature = IsSignatureApplied(SignatureRole.WarehouseReceiver),
             ProductionDelivererSignature = IsSignatureApplied(SignatureRole.ProductionDeliverer),
         });
 
-        VoucherNoticeText.Text = ShowingSuggestion
+        VoucherNoticeText.Text = showingSuggestion
             ? $"پیشنهاد از گزارش قبلی — {Persian(Page.SuggestedLines.Count)} ردیف"
-            : Page.Lines.Count == 0
+            : rows.Count == 0
                 ? "برگه خالی"
-                : $"{Persian(Page.Lines.Count)} ردیف از {Persian(DeliveryReport.MaxLines)}";
+                : $"{Persian(rows.Count)} ردیف از {Persian(DeliveryReport.MaxLines)}";
     }
 
     /// <summary>
@@ -816,8 +925,8 @@ public partial class DeliveryEntryView : UserControl
                 ReportNumberBox.Text = PersianDigits.ToPersian(PersianDigits.ToLatin(e.Text));
                 break;
 
-            case VoucherField.Date when TryParsePersianDate(e.Text, out var date):
-                SelectDate(date);
+            case VoucherField.Date:
+                if (TryParsePersianDate(e.Text, out var date)) SelectDate(date);
                 break;
 
             default:
@@ -834,6 +943,10 @@ public partial class DeliveryEntryView : UserControl
     /// </summary>
     private void ApplyLineEdit(VoucherEditEventArgs e)
     {
+        if (e.Row < 0 || (_selectedCategory == ProductCategory.Metabisulfite && e.Field == VoucherField.LabNo)) return;
+        if (e.Field is VoucherField.LabNo or VoucherField.Quantity
+            ? !TryParseCount(e.Text, out _) : string.IsNullOrWhiteSpace(e.Text))
+            return;
         // Writing in a suggested row is how the suggestion is taken up.
         TakeUpSuggestion();
 
@@ -848,7 +961,8 @@ public partial class DeliveryEntryView : UserControl
             return;
         }
 
-        if (e.Row == Page.Lines.Count && e.Row < DeliveryReport.MaxLines) StartLineFromSheet(e);
+        if (e.Row == Page.Lines.Count && e.Row < DeliveryReport.MaxLines && PendingLines().Count == 0)
+            StartLineFromSheet(e);
     }
 
     private static void WriteField(ReportLine line, VoucherField field, string text)
@@ -891,13 +1005,12 @@ public partial class DeliveryEntryView : UserControl
             return;
         }
 
-        var line = new ReportLine
+        var line = _selectedCategory.Value switch
         {
-            Category = _selectedCategory.Value,
-            ProductCode = GetSelectedProductCode() ?? string.Empty,
-            Unit = SelectedUnit() ?? string.Empty,
-            Quantity = TryParseCount(QuantityBox.Text, out var quantity) ? quantity : 0,
-            LabNo = TryParseCount(LabNoBox.Text, out var labNo) ? labNo : 0,
+            ProductCategory.Ravansaz => BuildRavansazLine(_productRows[0]),
+            ProductCategory.Shooyande => BuildShooyandeLine(_shooyandeRows[0]),
+            ProductCategory.Metabisulfite => BuildMetabisulfiteLine(_metabisulfiteRows[0]),
+            _ => throw new InvalidOperationException("Unexpected delivery category."),
         };
 
         WriteField(line, e.Field, e.Text);
@@ -906,10 +1019,6 @@ public partial class DeliveryEntryView : UserControl
         if (line.ProductCode.Length == 0 && line.Unit.Length == 0 && line.Quantity <= 0) return;
 
         Page.Lines.Add(line);
-
-        // Its quantity is on the sheet now, so the field must not put the same
-        // line on the page a second time when the report is filed.
-        QuantityBox.Clear();
     }
 
     /// <summary>What a line still wants before it can go out, or null when it is whole.</summary>
@@ -917,7 +1026,7 @@ public partial class DeliveryEntryView : UserControl
         line.ProductCode.Length == 0 ? "کد کالا"
         : line.Unit.Length == 0 ? "واحد"
         : line.Quantity <= 0 ? "مقدار"
-        : line.LabNo <= 0 ? "Lab.No"
+        : line.LabNo <= 0 && line.Category != ProductCategory.Metabisulfite ? "Lab.No"
         : null;
 
     private static bool TryParseCount(string text, out int value) =>
@@ -959,7 +1068,13 @@ public partial class DeliveryEntryView : UserControl
 
         var option = (YearBox.ItemsSource as IEnumerable<NumberOption>)
             ?.FirstOrDefault(o => o.Value == year);
-        if (option is null) return;
+        if (option is null)
+        {
+            // Archived reports can predate the normal five-year picker range.
+            option = new NumberOption(year, PersianDigits.ToPersian(year.ToString()));
+            YearBox.ItemsSource = ((YearBox.ItemsSource as IEnumerable<NumberOption>) ?? Enumerable.Empty<NumberOption>())
+                .Append(option).OrderBy(value => value.Value).ToList();
+        }
 
         YearBox.SelectedItem = option;
         MonthBox.SelectedIndex = _persianCalendar.GetMonth(date) - 1;
@@ -969,8 +1084,6 @@ public partial class DeliveryEntryView : UserControl
             ?.FirstOrDefault(o => o.Value == _persianCalendar.GetDayOfMonth(date));
 
         UpdateDateDisplayText();
-        UpdateLabNo();
-        UpdateReportNumber();
     }
 
     /// <summary>
@@ -980,7 +1093,9 @@ public partial class DeliveryEntryView : UserControl
     /// </summary>
     private List<ReportLine> PendingLines()
     {
-        if (_selectedCategory == ProductCategory.Ravansaz) return ProductRowLines().ToList();
+        if (_selectedCategory == ProductCategory.Ravansaz) return ProductRowLines();
+        if (_selectedCategory == ProductCategory.Shooyande) return ShooyandeRowLines();
+        if (_selectedCategory == ProductCategory.Metabisulfite) return MetabisulfiteRowLines();
 
         return TryBuildLine(out var line, out _) ? new List<ReportLine> { line! } : new List<ReportLine>();
     }
@@ -1046,8 +1161,7 @@ public partial class DeliveryEntryView : UserControl
 
     private void InitializePersianDatePicker()
     {
-        // Deliveries are typically reported the day after production, so default to yesterday.
-        var defaultDate = DateTime.Today.AddDays(-1);
+        var defaultDate = _systemDay;
         var year = _persianCalendar.GetYear(defaultDate);
         var month = _persianCalendar.GetMonth(defaultDate);
         var day = _persianCalendar.GetDayOfMonth(defaultDate);
@@ -1127,8 +1241,6 @@ public partial class DeliveryEntryView : UserControl
 
         UpdateDayBoxItems();
         UpdateDateDisplayText();
-        UpdateLabNo();
-        UpdateReportNumber();
         RefreshPreview();
     }
 
@@ -1137,30 +1249,39 @@ public partial class DeliveryEntryView : UserControl
         if (_isInitializing) return;
 
         UpdateDateDisplayText();
-        UpdateLabNo();
-        UpdateReportNumber();
         RefreshPreview();
     }
 
     // ----------------------------------------------------------------- number
 
-    /// <summary>
-    /// Refills شماره for the selected date and says where it came from. Only
-    /// the date moves it, so a hand-corrected number survives everything else
-    /// done on the form.
-    /// </summary>
     private void UpdateReportNumber()
     {
-        var date = GetSelectedDate();
-        var (number, basis) = _dataStore.SuggestReportNumber(date);
+        _automaticReportNumber = _dataStore.GetDailyReportNumber(_systemDay);
+        ReportNumberBox.Text = Persian(_automaticReportNumber);
+    }
 
-        ReportNumberBox.Text = number is int n ? PersianDigits.ToPersian(n.ToString()) : string.Empty;
+    private void RefreshSystemDay(DateTime today)
+    {
+        if (today == _systemDay) return;
 
-        ReportNumberHint.Text = basis is null
-            ? "اولین بار شماره فعلی را وارد کنید؛ از آن به بعد برای هر روز کاری خودکار یکی اضافه می‌شود."
-            : basis.ReportDate.Date == date.Date
-                ? "همان شماره گزارش ثبت‌شده همین روز."
-                : $"یکی بیشتر از آخرین گزارش ({PersianDate.Format(basis.ReportDate)}، شماره {Persian(basis.Number ?? 0)}).";
+        var previousDay = _systemDay;
+        var previousNumber = Persian(_automaticReportNumber);
+        _systemDay = today;
+        _automaticReportNumber = _dataStore.GetDailyReportNumber(today);
+        var newNumber = Persian(_automaticReportNumber);
+
+        // Advance automatic values while keeping manually edited headers.
+        foreach (var page in _pages.Values)
+        {
+            if (page.Header is { } header)
+                page.Header = new HistoryHeader(
+                    header.Date == previousDay ? today : header.Date,
+                    header.Number == previousNumber ? newNumber : header.Number);
+        }
+
+        if (GetSelectedDate() == previousDay) SelectDate(today);
+        if (ReportNumberBox.Text == previousNumber) ReportNumberBox.Text = newNumber;
+        RefreshPreview();
     }
 
     /// <summary>
@@ -1189,6 +1310,9 @@ public partial class DeliveryEntryView : UserControl
         // with the page for when it is back.
         if (_selectedCategory is not null)
         {
+            if (_selectedCategory == ProductCategory.Shooyande)
+                _shooyandeFirstDraft = ReadShooyandeRow(_shooyandeRows[0]);
+            if (_rememberHistoryDrafts) CaptureHistoryDraft();
             if (Page.EditingIndex is not null) StopEditing();
             QuantityBox.Clear();
 
@@ -1212,26 +1336,43 @@ public partial class DeliveryEntryView : UserControl
         // روانساز is filled in on its own list, which carries the code, the
         // weight, the count and the unit together; the others share a card.
         var isRavansaz = _selectedCategory == ProductCategory.Ravansaz;
+        var isMetabisulfite = _selectedCategory == ProductCategory.Metabisulfite;
 
         RavansazCard.Visibility = isRavansaz ? Visibility.Visible : Visibility.Collapsed;
-        ProductCodeCard.Visibility = isRavansaz ? Visibility.Collapsed : Visibility.Visible;
+        ProductCodeCard.Visibility = _selectedCategory == ProductCategory.Shooyande ? Visibility.Visible : Visibility.Collapsed;
+        MetabisulfiteCard.Visibility = isMetabisulfite ? Visibility.Visible : Visibility.Collapsed;
+        LabNoBox.IsEnabled = !isMetabisulfite;
 
         PlaceLabNo(isRavansaz);
 
-        if (_selectedCategory == ProductCategory.Shooyande)
+        var isShooyande = _selectedCategory == ProductCategory.Shooyande;
+        var formulaVisibility = isShooyande ? Visibility.Visible : Visibility.Collapsed;
+        FormulaHeading.Visibility = WeightHeading.Visibility = FormulaInputCell.Visibility = WeightBox.Visibility = formulaVisibility;
+        FirstShooyandeRemoveButton.Visibility = ShooyandeExtraRows.Visibility = AddShooyandeRowButton.Visibility = formulaVisibility;
+        FormulaColumn.Width = isShooyande ? new GridLength(2.7, GridUnitType.Star) : new GridLength(0);
+        WeightColumn.Width = isShooyande ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+        FormulaGap.Width = WeightGap.Width = new GridLength(isShooyande ? 4 : 0);
+        QuantityGap.Width = new GridLength(isShooyande ? 4 : 6);
+        ProductEntryGrid.Margin = new Thickness(isShooyande ? 4 : 10, 0, isShooyande ? 4 : 10, 0);
+        QuantityHead.Margin = EntryRowDivider.Margin = new Thickness(isShooyande ? -4 : -10, 0, isShooyande ? -4 : -10, 0);
+        QuantityColumn.Width = new GridLength(isShooyande ? 1 : 2, GridUnitType.Star);
+        UnitColumn.Width = new GridLength(isShooyande ? 2 : 3, GridUnitType.Star);
+        ShooyandeRemoveGap.Width = new GridLength(isShooyande ? 4 : 0);
+        ShooyandeRemoveColumn.Width = new GridLength(isShooyande ? 24 : 0);
+        if (!isShooyande) ProductEntryGrid.Background = Brushes.Transparent;
+
+        if (isShooyande)
         {
             SimpleCodePanel.Visibility = Visibility.Collapsed;
-            ShooyandePanel.Visibility = Visibility.Visible;
         }
         else
         {
-            ShooyandePanel.Visibility = Visibility.Collapsed;
             SimpleCodeBox.ItemsSource = _selectedCategory == ProductCategory.Ravansaz
                 ? ProductCatalog.RavansazCodes
                 : ProductCatalog.MetabisulfiteCodes;
             SimpleCodeBox.SelectedIndex = SimpleCodeBox.Items.Count > 0 ? 0 : -1;
 
-            // A list of one has nothing to pick: the chip by the title shows it.
+            // A list of one has nothing to pick.
             SimpleCodePanel.Visibility = SimpleCodeBox.Items.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
 
             // Only روانساز carries a weight after its code.
@@ -1242,13 +1383,59 @@ public partial class DeliveryEntryView : UserControl
 
         // مقدار opens the table when there is no code section above it, and
         // then the table's own border is edge enough.
-        var codeShown = ShooyandePanel.Visibility == Visibility.Visible || SimpleCodePanel.Visibility == Visibility.Visible;
+        var codeShown = SimpleCodePanel.Visibility == Visibility.Visible;
         QuantityHead.BorderThickness = new Thickness(0, codeShown ? 1 : 0, 0, 0);
 
         ApplyUnitOptions();
+        if (isShooyande && _shooyandeFirstDraft is { } firstDraft)
+            WriteShooyandeRow(_shooyandeRows[0], firstDraft);
         UpdateComposedCodePreview();
         UpdateLabNo();
+        if (_rememberHistoryDrafts) RestoreHistoryDraft();
+        if (isMetabisulfite) LabNoBox.Clear();
         RefreshPage();
+    }
+
+    private void CaptureHistoryDraft()
+    {
+        Page.Header = new HistoryHeader(GetSelectedDate(), ReportNumberBox.Text);
+        Page.Fields = new HistoryFields(FormulaBox.Text, WeightBox.Text,
+            SimpleCodeBox.SelectedItem, RavansazWeightBox.SelectedItem, CustomWeightBox.Text, UnitBox.SelectedItem,
+            CustomUnitBox.Text, QuantityBox.Text, LabNoBox.Text, Page.EditingIndex);
+    }
+
+    private void RestoreHistoryDraft()
+    {
+        if (Page.Header is not { } header) return;
+        var wasLoading = _isLoadingLine;
+        _isLoadingLine = true;
+        try
+        {
+            SelectDate(header.Date);
+            ReportNumberBox.Text = header.Number;
+            if (Page.Fields is { } fields)
+            {
+                FormulaBox.Text = fields.Formula;
+                WeightBox.Text = fields.Weight;
+                if (fields.Code is string code && !SimpleCodeBox.Items.Contains(code))
+                    SimpleCodeBox.ItemsSource = SimpleCodeBox.Items.Cast<string>().Append(code).ToArray();
+                SimpleCodeBox.SelectedItem = fields.Code;
+                RavansazWeightBox.SelectedItem = fields.RavansazWeight;
+                CustomWeightBox.Text = fields.CustomWeight;
+                UnitBox.SelectedItem = fields.Unit;
+                CustomUnitBox.Text = fields.CustomUnit;
+                QuantityBox.Text = fields.Quantity;
+                LabNoBox.Text = _selectedCategory == ProductCategory.Metabisulfite ? string.Empty : fields.LabNo;
+                Page.EditingIndex = fields.EditingIndex is int index && index < Page.Lines.Count ? index : null;
+                AddLineButton.Content = Page.EditingIndex is int editing ? $"ذخیره ردیف {Persian(editing + 1)}" : "افزودن ردیف";
+                CancelEditButton.Visibility = Page.EditingIndex is null ? Visibility.Collapsed : Visibility.Visible;
+            }
+            else if (_selectedCategory is { } category && category != ProductCategory.Metabisulfite)
+                LabNoBox.Text = Persian(_dataStore.GetNextLabNo(category));
+            ApplyCustomUnitVisibility();
+            UpdateComposedCodePreview();
+        }
+        finally { _isLoadingLine = wasLoading; }
     }
 
     /// <summary>Checks the preview's tab for the category, without it switching anything back.</summary>
@@ -1276,16 +1463,16 @@ public partial class DeliveryEntryView : UserControl
     /// </summary>
     private void PlaceLabNo(bool onProductList)
     {
-        var (target, other) = onProductList
-            ? (RavansazLabNoSlot, LineLabNoSlot)
-            : (LineLabNoSlot, RavansazLabNoSlot);
+        var target = _selectedCategory == ProductCategory.Metabisulfite ? MetabisulfiteLabNoSlot
+            : onProductList ? RavansazLabNoSlot : LineLabNoSlot;
 
         // Already where it belongs: moving it again would only take the caret
         // out of it while it is being typed in.
         if (ReferenceEquals(target.Content, LabNoBox)) return;
 
         // A control has one parent, so it leaves the old place before it takes the new.
-        other.Content = null;
+        foreach (var slot in new[] { RavansazLabNoSlot, LineLabNoSlot, MetabisulfiteLabNoSlot })
+            if (!ReferenceEquals(slot, target)) slot.Content = null;
         target.Content = LabNoBox;
     }
 
@@ -1304,6 +1491,11 @@ public partial class DeliveryEntryView : UserControl
     /// <summary>Enter on the count adds the line — the one thing it is typed for.</summary>
     private void QuantityBox_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (_selectedCategory == ProductCategory.Shooyande)
+        {
+            ShooyandeQuantity_PreviewKeyDown(sender, e);
+            return;
+        }
         if (e.Key != Key.Enter) return;
 
         e.Handled = true;
@@ -1336,14 +1528,18 @@ public partial class DeliveryEntryView : UserControl
     /// </summary>
     private void ApplyUnitOptions()
     {
-        var wanted = SelectedUnit();
+        var wanted = _selectedCategory == ProductCategory.Shooyande ? _shooyandeFirstDraft?.Unit : SelectedUnit();
 
         UnitBox.ItemsSource = _selectedCategory == ProductCategory.Ravansaz
             ? WithCustom(ProductCatalog.RavansazUnits)
-            : ProductCatalog.Units;
+            : ProductCatalog.ShooyandeUnits;
 
         UnitBox.SelectedItem = UnitBox.Items.Cast<string>().FirstOrDefault(unit => unit == wanted);
-        if (UnitBox.SelectedItem is null) UnitBox.SelectedIndex = 0;
+        if (UnitBox.SelectedItem is null)
+        {
+            if (_selectedCategory == ProductCategory.Shooyande) UnitBox.SelectedItem = ProductCatalog.ShooyandeDefaultUnit;
+            else UnitBox.SelectedIndex = 0;
+        }
 
         ApplyCustomUnitVisibility();
     }
@@ -1366,6 +1562,8 @@ public partial class DeliveryEntryView : UserControl
     /// <summary>The unit for the line: the one picked, or the one typed.</summary>
     private string? SelectedUnit()
     {
+        if (_selectedCategory == ProductCategory.Metabisulfite)
+            return _metabisulfiteRows.FirstOrDefault()?.Unit.SelectedItem as string;
         if (!IsCustom(UnitBox.SelectedItem)) return UnitBox.SelectedItem as string;
 
         var typed = CustomUnitBox.Text.Trim();
@@ -1394,6 +1592,11 @@ public partial class DeliveryEntryView : UserControl
 
     private void ShooyandeField_Changed(object sender, RoutedEventArgs e)
     {
+        if (_selectedCategory == ProductCategory.Shooyande)
+        {
+            ApplyShooyandeUnitRecommendation(sender);
+            UpdateShooyandeRows();
+        }
         UpdateComposedCodePreview();
         RefreshPreview();
     }
@@ -1404,47 +1607,58 @@ public partial class DeliveryEntryView : UserControl
         SimpleCodePreview.Text = _selectedCategory == ProductCategory.Ravansaz
             ? RavansazCode() ?? "—"
             : "—";
-
-        var code = GetSelectedProductCode();
-        CodeChip.Text = code ?? string.Empty;
-        CodeChipBorder.Visibility = code is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
     /// <summary>
-    /// A شوینده code is made of its parts, e.g. SL-F02-A5-W17. Null while any
-    /// part is still missing.
+    /// The combined formula and separate weight make the printed product code.
+    /// Accept Persian digits and normalize the formula number to two digits.
     /// </summary>
     private string? ShooyandeProductCode()
     {
-        var brand = (BrandBox.SelectedItem as ShooyandeBrand)?.Code;
-        var formula = FormulaBox.Text.Trim();
-        var active = ActiveBox.SelectedItem as string;
-        var weight = WeightBox.Text.Trim();
+        return ComposeShooyandeCode(FormulaBox.Text, WeightBox.Text);
+    }
 
-        if (string.IsNullOrEmpty(brand) || string.IsNullOrEmpty(formula) ||
-            string.IsNullOrEmpty(active) || string.IsNullOrEmpty(weight))
+    private static string? ComposeShooyandeCode(string formulaText, string weightText)
+    {
+        if (!TryParseShooyandeWeight(weightText, out var weight)) return null;
+        var normalized = NormalizeShooyandeFormula(formulaText);
+        if (ProductCatalog.IsShooyandePs234(normalized)) return $"{normalized}-W{weight}";
+
+        var match = ShooyandeFormula.Match(normalized);
+        if (!match.Success ||
+            !ProductCatalog.ShooyandeBrands.Any(brand => brand.Code == match.Groups[1].Value) ||
+            !int.TryParse(match.Groups[2].Value, out var formula) || formula is < 1 or > 99 ||
+            !int.TryParse(match.Groups[3].Value, out var active) || active is < 1 or > 17)
             return null;
 
-        return $"{brand}-F{formula.PadLeft(2, '0')}-{active}-W{weight}";
+        return $"{match.Groups[1].Value}-F{formula:00}-A{active}-W{weight}";
+    }
+
+    private static string NormalizeShooyandeFormula(string text) => PersianDigits.ToLatin(text.Trim()).ToUpperInvariant();
+
+    private static bool TryParseShooyandeWeight(string text, out int weight)
+    {
+        weight = 0;
+        return NormaliseWeight(text) is { } normalized
+            && int.TryParse(normalized.AsSpan(1), NumberStyles.None, CultureInfo.InvariantCulture, out weight)
+            && weight > 0;
     }
 
     /// <summary>
-    /// Refills Lab.No with the number worked out for the selected category and
-    /// date. Any hand-typed value is replaced, because the number belongs to
-    /// that category/date pairing — except while a row is being loaded back,
-    /// which keeps the number it was added with.
+    /// Refills Lab.No for the selected category's next report, one above its
+    /// last submitted value. Loading a row keeps the number it was added with.
     /// </summary>
     private void UpdateLabNo()
     {
         if (_isLoadingLine) return;
 
-        if (_selectedCategory is null)
+        if (_selectedCategory is null or ProductCategory.Metabisulfite)
         {
             LabNoBox.Clear();
             return;
         }
 
-        var labNo = _dataStore.GetLabNoForToday(_selectedCategory.Value, GetSelectedDate());
+        var labNo = _dataStore.GetNextLabNo(_selectedCategory.Value);
         LabNoBox.Text = PersianDigits.ToPersian(labNo.ToString());
     }
 
@@ -1454,6 +1668,7 @@ public partial class DeliveryEntryView : UserControl
         {
             ProductCategory.Shooyande => ShooyandeProductCode(),
             ProductCategory.Ravansaz => RavansazCode(),
+            ProductCategory.Metabisulfite => _metabisulfiteRows.FirstOrDefault()?.Code.SelectedItem as string,
             _ => SimpleCodeBox.SelectedItem as string,
         };
 
@@ -1473,19 +1688,22 @@ public partial class DeliveryEntryView : UserControl
     }
 
     private void DigitsOnly_PreviewTextInput(object sender, TextCompositionEventArgs e) =>
-        e.Handled = !e.Text.All(char.IsDigit);
+        e.Handled = !PersianDigits.ToLatin(e.Text).All(c => c is >= '0' and <= '9');
 
     /// <summary>Quantity/Lab.No are displayed in Persian digits to match the source report; product codes stay Latin.</summary>
     private void PersianDigitsOnly_PreviewTextInput(object sender, TextCompositionEventArgs e)
     {
         e.Handled = true;
-        if (!e.Text.All(char.IsDigit)) return;
+        var digits = PersianDigits.ToLatin(e.Text);
+        if (!digits.All(c => c is >= '0' and <= '9')) return;
 
         var textBox = (TextBox)sender;
-        var caret = textBox.SelectionStart;
-        var persian = PersianDigits.ToPersian(e.Text);
-        textBox.Text = textBox.Text.Remove(textBox.SelectionStart, textBox.SelectionLength).Insert(caret, persian);
-        textBox.SelectionStart = caret + persian.Length;
+        if (textBox.MaxLength > 0 && textBox.Text.Length - textBox.SelectionLength + digits.Length > textBox.MaxLength)
+            return;
+
+        var end = textBox.SelectionStart + digits.Length;
+        textBox.SelectedText = PersianDigits.ToPersian(digits);
+        textBox.Select(end, 0);
     }
 
     // ------------------------------------------------------------- signatures
@@ -1595,6 +1813,12 @@ public partial class DeliveryEntryView : UserControl
     {
         line = null;
         error = null;
+        if (_selectedCategory == ProductCategory.Metabisulfite)
+        {
+            line = MetabisulfiteRowLines().FirstOrDefault();
+            error = line is null ? "مقدار کالا را وارد کنید." : MissingOn(line);
+            return line is not null && error is null;
+        }
 
         if (_selectedCategory is null)
         {
@@ -1605,7 +1829,9 @@ public partial class DeliveryEntryView : UserControl
         var productCode = GetSelectedProductCode();
         if (string.IsNullOrWhiteSpace(productCode))
         {
-            error = _selectedCategory == ProductCategory.Ravansaz && IsCustom(RavansazWeightBox.SelectedItem)
+            error = _selectedCategory == ProductCategory.Shooyande
+                ? "فرمول را مانند KA-F08-A10 و وزن را به صورت عدد مثبت وارد کنید."
+                : _selectedCategory == ProductCategory.Ravansaz && IsCustom(RavansazWeightBox.SelectedItem)
                 ? "وزن سفارشی را وارد کنید."
                 : "لطفا کد کالا را کامل مشخص کنید.";
             return false;
@@ -1652,6 +1878,7 @@ public partial class DeliveryEntryView : UserControl
     /// </summary>
     private bool TryBuildReport(out DeliveryReport? report, out string? error)
     {
+        RefreshSystemDay(DateTime.Today);
         report = null;
         error = null;
 
@@ -1668,14 +1895,14 @@ public partial class DeliveryEntryView : UserControl
             return false;
         }
 
-        // Filing the page files what is on it, suggestion and all.
-        TakeUpSuggestion();
-
-        var lines = new List<ReportLine>(Page.Lines);
+        var pendingLines = PendingLines();
+        var lines = ShowSuggestion(pendingLines.Count)
+            ? SuggestedReportLines().ToList()
+            : Page.Lines.Select(line => CopyLine(line)).ToList();
 
         // Whatever the fields are still holding goes out with the page, so
         // filing straight after typing never loses it.
-        foreach (var line in PendingLines())
+        foreach (var line in pendingLines)
         {
             if (Page.EditingIndex is int index && index < lines.Count) lines[index] = line;
             else if (lines.Count < DeliveryReport.MaxLines) lines.Add(line);
@@ -1688,7 +1915,7 @@ public partial class DeliveryEntryView : UserControl
 
         if (lines.Count == 0)
         {
-            error = "هیچ ردیفی در برگه نیست. مشخصات کالا را وارد کنید و «افزودن ردیف» را بزنید.";
+            error = "هیچ ردیفی در برگه نیست. مشخصات کالا را وارد کنید و «افزودن به برگه» را بزنید.";
             return false;
         }
 
@@ -1728,7 +1955,12 @@ public partial class DeliveryEntryView : UserControl
             return;
         }
 
-        _dataStore.RecordReport(report!);
+        try { _dataStore.RecordReport(report!); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ShowValidationError($"خطا در ثبت گزارش:\n{ex.Message}");
+            return;
+        }
 
         SetStatus($"گزارش {ProductCatalog.DisplayName(report!.Category)} {PersianDate.Format(report.ReportDate)} با {Persian(report.Lines.Count)} ردیف ثبت شد — {DateTime.Now:HH:mm:ss}");
 
@@ -1752,26 +1984,10 @@ public partial class DeliveryEntryView : UserControl
             return;
         }
 
-        var dialog = new PrintDialog();
-
         try
         {
-            dialog.PrintTicket = A5Landscape(dialog.PrintQueue);
-        }
-        catch (Exception)
-        {
-            // A driver that will not take the ticket still prints: the sheet is
-            // fitted to whatever paper the dialog comes back with.
-        }
-
-        if (dialog.ShowDialog() != true) return;
-
-        try
-        {
-            var page = PageFor(VoucherFor(report!), dialog.PrintableAreaWidth, dialog.PrintableAreaHeight);
-
-            dialog.PrintVisual(page, $"گزارش تحویل {ProductCatalog.DisplayName(report!.Category)} {DateDisplayText.Text}");
-            SetStatus($"برگه {ProductCatalog.DisplayName(report.Category)} برای چاپ فرستاده شد — {Persian(report.Lines.Count)} ردیف");
+            if (DeliveryReportOutput.Print(report!))
+                SetStatus($"برگه {ProductCatalog.DisplayName(report!.Category)} برای چاپ فرستاده شد — {Persian(report.Lines.Count)} ردیف");
         }
         catch (Exception ex)
         {
@@ -1779,72 +1995,143 @@ public partial class DeliveryEntryView : UserControl
         }
     }
 
-    /// <summary>
-    /// The printer's ticket, asked for A5 on its side. Built on the queue's own
-    /// ticket so everything else the printer is set to — its tray, its quality —
-    /// is left as it stands.
-    /// </summary>
-    private static PrintTicket A5Landscape(PrintQueue? queue)
+    private void DeliveryHistory_Click(object sender, RoutedEventArgs e)
     {
-        var ticket = queue?.UserPrintTicket ?? queue?.DefaultPrintTicket ?? new PrintTicket();
-
-        ticket.PageMediaSize = new PageMediaSize(PageMediaSizeName.ISOA5);
-        ticket.PageOrientation = PageOrientation.Landscape;
-
-        return ticket;
-    }
-
-    /// <summary>A sheet of its own for the printer, drawn as plain print.</summary>
-    private static DeliveryVoucherPage VoucherFor(DeliveryReport report)
-    {
-        var sheet = new DeliveryVoucherPage();
-
-        sheet.Apply(new DeliveryVoucherSpec
+        if (DeliveryHistoryContent.Content is DeliveryHistoryView current)
         {
-            // Nothing on paper is written on, so no row is editable and no row
-            // is tinted or faint: the page prints as the pad does.
-            EditableRows = 0,
-            ReportDate = report.ReportDate,
-            Number = report.Number,
-            Rows = report.Lines.Select(line => ToRow(line, isPending: false)).ToList(),
-            LabOfficerSignature = report.LabOfficerSignature,
-            WarehouseReceiverSignature = report.WarehouseReceiverSignature,
-            ProductionDelivererSignature = report.ProductionDelivererSignature,
-        });
-
-        return sheet;
+            current.Close();
+            return;
+        }
+        var history = new DeliveryHistoryView(_dataStore, _selectedCategory);
+        history.ImportRequested += (_, request) => ImportHistoryReport(history, request.Report);
+        history.ReportsChanged += (_, _) =>
+        {
+            foreach (var category in AppDataStore.Categories)
+                if (_pages[category].SuggestionOffered) LoadSuggestion(category);
+            RefreshPage();
+        };
+        history.CloseRequested += (_, _) =>
+        {
+            if (!ReferenceEquals(DeliveryHistoryContent.Content, history)) return;
+            DeliveryHistoryOverlay.Visibility = Visibility.Collapsed;
+            DeliveryHistoryContent.Content = null;
+            EntryContent.IsHitTestVisible = true;
+            KeyboardNavigation.SetTabNavigation(EntryContent, KeyboardNavigationMode.Continue);
+            SubmitReportButton.IsDefault = true;
+            DeliveryHistoryButton.Focus();
+        };
+        DeliveryHistoryContent.Content = history;
+        EntryContent.IsHitTestVisible = false;
+        KeyboardNavigation.SetTabNavigation(EntryContent, KeyboardNavigationMode.None);
+        // Enter in the flyout's search must never submit the unfinished form.
+        SubmitReportButton.IsDefault = false;
+        DeliveryHistoryOverlay.Visibility = Visibility.Visible;
     }
 
-    /// <summary>
-    /// Lays the sheet onto the paper the dialog came back with: scaled to fit
-    /// and centred, and turned onto its side if the paper is standing up — a
-    /// driver that would not take the landscape ticket then still prints the
-    /// form the right way round rather than cropping it.
-    /// </summary>
-    private static Visual PageFor(DeliveryVoucherPage sheet, double pageWidth, double pageHeight)
+    private bool HasHistoryDraft(ProductCategory category)
     {
-        var turn = pageHeight > pageWidth;
-        var across = turn ? pageHeight : pageWidth;
-        var down = turn ? pageWidth : pageHeight;
+        var page = _pages[category];
+        if (page.Lines.Count > 0 || page.EditingIndex is not null) return true;
+        if (category == ProductCategory.Ravansaz)
+            return _productRows.Any(row => !string.IsNullOrWhiteSpace(row.Quantity.Text));
+        if (category == ProductCategory.Shooyande)
+            return _shooyandeRows.Skip(1).Any(row => !string.IsNullOrWhiteSpace(row.Quantity.Text))
+                || !string.IsNullOrWhiteSpace(category == _selectedCategory ? QuantityBox.Text : _shooyandeFirstDraft?.Quantity);
+        if (category == ProductCategory.Metabisulfite)
+            return _metabisulfiteRows.Any(row => !string.IsNullOrWhiteSpace(row.Quantity.Text));
+        var quantity = category == _selectedCategory ? QuantityBox.Text : page.Fields?.Quantity;
+        return !string.IsNullOrWhiteSpace(quantity);
+    }
 
-        var scale = Math.Min(across / sheet.Width, down / sheet.Height);
+    private void ImportHistoryReport(DeliveryHistoryView history, DeliveryReport saved)
+    {
+        try
+        {
+            var original = DeliveryReportImport.CreateDraft(saved, _dataStore, useToday: false, DateTime.Today);
+            var today = DeliveryReportImport.CreateDraft(saved, _dataStore, useToday: true, DateTime.Today);
+            var dialog = new DeliveryReportImportDialog(original, today, HasHistoryDraft(original.Category))
+            {
+                Owner = Window.GetWindow(this),
+            };
+            if (dialog.ShowDialog() != true || dialog.Draft is null) return;
+            ApplyHistoryImport(dialog.Draft);
+            history.Close();
+        }
+        catch (Exception ex)
+        {
+            ShowError($"خطا در ورود گزارش به فرم:\n{ex.Message}");
+        }
+    }
 
-        var fit = new TransformGroup();
-        fit.Children.Add(new ScaleTransform(scale, scale));
-        if (turn) fit.Children.Add(new RotateTransform(90));
-        sheet.LayoutTransform = fit;
+    private void ApplyHistoryImport(DeliveryReport draft)
+    {
+        if (draft.Lines.Count is < 1 or > DeliveryReport.MaxLines)
+            throw new InvalidOperationException("گزارش باید بین یک تا هفت ردیف داشته باشد.");
 
-        // The sheet keeps its own size, so the page centres it.
-        var page = new Grid { Width = pageWidth, Height = pageHeight };
-        page.Children.Add(sheet);
+        // Once history introduces a different date/number, each category keeps
+        // its own header and unfinished fields when the operator switches tabs.
+        if (!_rememberHistoryDrafts)
+        {
+            var header = new HistoryHeader(GetSelectedDate(), ReportNumberBox.Text);
+            foreach (var page in _pages.Values) page.Header = header;
+            _rememberHistoryDrafts = true;
+        }
+        CaptureHistoryDraft();
 
-        // Off the visual tree, nothing lays the page out on its own.
-        var paper = new Size(pageWidth, pageHeight);
-        page.Measure(paper);
-        page.Arrange(new Rect(paper));
-        page.UpdateLayout();
-
-        return page;
+        var wasLoading = _isLoadingLine;
+        _isLoadingLine = true;
+        try
+        {
+            CategoryBox.SelectedItem = CategoryBox.Items.Cast<ComboBoxItem>()
+                .First(item => item.Tag as string == draft.Category.ToString());
+            StopEditing();
+            Page.SuggestionOffered = false;
+            Page.Lines.Clear();
+            Page.Lines.AddRange(draft.Lines.Select(line => CopyLine(line)));
+            SelectDate(draft.ReportDate);
+            ReportNumberBox.Text = draft.Number is { } number ? Persian(number) : string.Empty;
+            if (draft.Category == ProductCategory.Ravansaz)
+            {
+                foreach (var row in _productRows) row.Quantity.Clear();
+                TryLoadIntoProductRows(draft.Lines[0]);
+                foreach (var row in _productRows) row.Quantity.Clear();
+            }
+            else if (draft.Category == ProductCategory.Shooyande)
+            {
+                foreach (var row in _shooyandeRows) row.Quantity.Clear();
+                TryLoadIntoShooyandeRows(draft.Lines[0]);
+                foreach (var row in _shooyandeRows) row.Quantity.Clear();
+            }
+            else if (draft.Category == ProductCategory.Metabisulfite)
+            {
+                foreach (var row in _metabisulfiteRows) row.Quantity.Clear();
+                TryLoadIntoMetabisulfiteRows(Page.Lines[0]);
+                foreach (var row in _metabisulfiteRows) row.Quantity.Clear();
+            }
+            else
+            {
+                LoadLine(draft.Lines[0]);
+                _isLoadingLine = true;
+            }
+            QuantityBox.Clear();
+            LabNoBox.Text = draft.Category == ProductCategory.Metabisulfite ? string.Empty : Persian(draft.Lines[0].LabNo);
+            foreach (var (role, slot) in _signatureSlots)
+            {
+                var applied = role switch
+                {
+                    SignatureRole.LabOfficer => draft.LabOfficerSignature,
+                    SignatureRole.WarehouseReceiver => draft.WarehouseReceiverSignature,
+                    _ => draft.ProductionDelivererSignature,
+                };
+                SetSignatureApplied(slot, applied);
+                Page.Signatures[role] = slot.IsApplied;
+            }
+            CaptureHistoryDraft();
+        }
+        finally { _isLoadingLine = wasLoading; }
+        ValidationMessage.Visibility = Visibility.Collapsed;
+        RefreshPage();
+        SetStatus($"{Persian(draft.Lines.Count)} ردیف از تاریخچه وارد فرم شد؛ برای ویرایش، روی ردیف دلخواه کلیک کنید.");
     }
 
     /// <summary>Writes the page as it stands to a workbook.</summary>
@@ -1873,14 +2160,18 @@ public partial class DeliveryEntryView : UserControl
         try
         {
             _excelReportService.Export(report!, dialog.FileName);
-            SetStatus($"فایل اکسل ساخته شد: {Path.GetFileName(dialog.FileName)}");
-
-            // Open the finished file so it can be checked and printed straight away.
-            Process.Start(new ProcessStartInfo(dialog.FileName) { UseShellExecute = true });
         }
         catch (Exception ex)
         {
             ShowError($"خطا در ساخت فایل اکسل:\n{ex.Message}");
+            return;
+        }
+
+        SetStatus($"فایل اکسل ساخته شد: {Path.GetFileName(dialog.FileName)}");
+        try { Process.Start(new ProcessStartInfo(dialog.FileName) { UseShellExecute = true }); }
+        catch (Exception ex)
+        {
+            ShowError($"فایل اکسل ذخیره شد، اما باز نشد:\n{ex.Message}");
         }
     }
 
@@ -1898,15 +2189,17 @@ public partial class DeliveryEntryView : UserControl
 
         if (_selectedCategory == ProductCategory.Ravansaz)
             foreach (var row in _productRows) row.Quantity.Clear();
+        if (_selectedCategory == ProductCategory.Shooyande)
+            foreach (var row in _shooyandeRows) row.Quantity.Clear();
+        if (_selectedCategory == ProductCategory.Metabisulfite)
+            foreach (var row in _metabisulfiteRows) row.Quantity.Clear();
 
         foreach (var slot in _signatureSlots.Values)
             SetSignatureApplied(slot, true);
 
         UpdateLabNo();
 
-        // The report just filed now counts: another page for the same day
-        // takes its number, the next day counts on from it, and it is what the
-        // category's next page is suggested from.
+        // The report just filed supplies the number and the next suggested rows.
         UpdateReportNumber();
         if (_selectedCategory is { } category) LoadSuggestion(category);
         RefreshPage();

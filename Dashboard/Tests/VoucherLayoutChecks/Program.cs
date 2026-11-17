@@ -29,11 +29,17 @@ internal static class Program
 
             DeliveryNumberingChecks.Run(output);
 
-            var materialRequest = MaterialRequestChecks.Run();
+            var (materialRequest, materialRequestDraft) = MaterialRequestChecks.Run();
             materialRequest.Width = 1400;
             materialRequest.Height = 800;
             Layout(materialRequest);
             Save(Render(materialRequest), Path.Combine(output, "material-request.png"));
+            CheckMaterialRequestPreviewAndPrint(materialRequest, materialRequestDraft, output);
+
+            var packagingRequest = PackagingRequestChecks.Run();
+            Layout(packagingRequest.View);
+            Save(Render(packagingRequest.View), Path.Combine(output, "packaging-request.png"));
+            Save(Render(packagingRequest.PrintedPage), Path.Combine(output, "packaging-request-print.png"));
 
             var preview = Voucher();
             Layout(preview);
@@ -95,7 +101,7 @@ internal static class Program
             CheckExcelPrinting(output);
             CheckInvalidArea();
 
-            Console.WriteLine("PASS: material requests/live previews/three category drafts/editing/decimal quantities/A5 output, daily report numbers and per-report category Lab.No sequences/reopening, history removal/persistence/cancel/save failures/numbering, large previews/history imports, delivery history/search/draft preservation/reprints, product dropdown rows/editing, voucher rules/fonts/editing, six print layouts, media fallback, font-independent XPS printing, Excel print fitting, and invalid-area handling.");
+            Console.WriteLine("PASS: packaging requests/five blank slots/workbook options/live preview/A5 output, material requests/live previews/three category drafts/editing/decimal quantities/A5 output, daily report numbers and per-report category Lab.No sequences/reopening, history removal/persistence/cancel/save failures/numbering, large previews/history imports, delivery history/search/draft preservation/reprints, product dropdown rows/editing, voucher rules/fonts/editing, six print layouts, media fallback, font-independent XPS printing, Excel print fitting, and invalid-area handling.");
             Console.WriteLine($"Rendered previews: {output}");
             app.Shutdown();
             return 0;
@@ -152,31 +158,11 @@ internal static class Program
         // At 300 DPI, even the narrower gap between the doubled strokes has
         // distinct pixels. Screen-scale antialiasing can blend that gap.
         var ratio = bitmap.DpiX / 120;
-        var pixels = new byte[bitmap.PixelWidth * bitmap.PixelHeight * 4];
-        bitmap.CopyPixels(pixels, bitmap.PixelWidth * 4, 0);
-        bool Dark(int x, int y)
-        {
-            var p = (y * bitmap.PixelWidth + x) * 4;
-            return pixels[p] < 180 && pixels[p + 1] < 180 && pixels[p + 2] < 180;
-        }
+        var dark = ReadInk(bitmap);
 
-        void Pair(int a, int b, int fixedCoordinate, bool vertical)
-        {
-            var start = (int)Math.Floor((a - 1) * ratio);
-            var end = (int)Math.Ceiling((b + 2) * ratio);
-            var fixedPixel = (int)Math.Round(fixedCoordinate * ratio);
-            var runs = new List<int>();
-            var length = 0;
-            for (var p = start; p <= end; p++)
-            {
-                var dark = vertical ? Dark(p, fixedPixel) : Dark(fixedPixel, p);
-                if (dark) length++;
-                else if (length > 0) { runs.Add(length); length = 0; }
-            }
-            if (length > 0) runs.Add(length);
-            Require(runs.Count == 2, $"Expected two separate rules near {a}/{b} at {fixedCoordinate}; found {runs.Count}.");
-            Require(runs.All(width => width is >= 2 and <= 3), $"The border strokes must be approximately 2.5 pixels at 300 DPI: {string.Join(',', runs)}.");
-        }
+        void Pair(int a, int b, int fixedCoordinate, bool vertical) => RequireRulePair(dark,
+            (int)Math.Floor((a - 1) * ratio), (int)Math.Ceiling((b + 2) * ratio),
+            (int)Math.Round(fixedCoordinate * ratio), vertical);
 
         foreach (var (a, b) in new[] { (30, 33), (119, 122), (165, 168), (207, 210), (249, 252), (291, 294), (333, 336), (375, 378), (417, 420), (459, 462), (573, 576) })
             Pair(a, b, 50, false);
@@ -184,7 +170,82 @@ internal static class Program
             Pair(a, b, 270, true);
         foreach (var (a, b) in new[] { (30, 33), (325, 328), (634, 637), (959, 962) })
             Pair(a, b, 560, true);
-        Require(!Dark((int)(446 * ratio), (int)(560 * ratio)) && !Dark((int)(539 * ratio), (int)(560 * ratio)) && !Dark((int)(900 * ratio), (int)(560 * ratio)), "Table dividers must not split the merged signature boxes.");
+        Require(!dark((int)(446 * ratio), (int)(560 * ratio)) && !dark((int)(539 * ratio), (int)(560 * ratio)) && !dark((int)(900 * ratio), (int)(560 * ratio)), "Table dividers must not split the merged signature boxes.");
+    }
+
+    private static void CheckMaterialRequestPreviewAndPrint(FrameworkElement view, MaterialRequest request, string output)
+    {
+        var preview = (MaterialRequestPage)view.FindName("RequestPreview");
+        var previewBounds = preview.TransformToAncestor(view).TransformBounds(new Rect(preview.RenderSize));
+        CheckMaterialRequestRules(Render(view, 300), 1, previewBounds.TopLeft, strokeWidth: 0.8);
+
+        var sheet = MaterialRequestPage.CreateForPrint(request);
+        var paper = new Size(793.70, 559.37);
+        var document = DeliveryVoucherPrintLayout.CreateDocument(sheet, paper, new Rect(14, 14, 765, 530));
+        Require(((System.Windows.Shapes.Path)sheet.FindName("FormRules")).StrokeThickness == 1.3,
+            "The request print page must add half a device-independent pixel to each stroke.");
+        var printedPage = (FrameworkElement)document.DocumentPaginator.GetPage(0).Visual;
+        var printed = Render(printedPage, 300);
+        CheckMaterialRequestRules(printed, sheet.RenderTransform.Value.M11,
+            new Point(Canvas.GetLeft(sheet), Canvas.GetTop(sheet)), strokeWidth: 1.3);
+        Save(printed, Path.Combine(output, "material-request-print.png"));
+    }
+
+    private static void CheckMaterialRequestRules(BitmapSource bitmap, double scale, Point origin, double strokeWidth)
+    {
+        // The preview's fractional placement can antialias the outermost pixels.
+        var dark = ReadInk(bitmap, threshold: 128);
+        var ratio = bitmap.DpiX / 96;
+        var strokePixels = strokeWidth * scale * ratio;
+
+        int Pixel(double dip, double offset) => (int)Math.Round((dip * scale + offset) * ratio);
+        void Pair(double edge, double cross, bool vertical)
+        {
+            var axisOrigin = vertical ? origin.X : origin.Y;
+            RequireRulePair(dark, Pixel(edge - 2.5, axisOrigin), Pixel(edge + 2.5, axisOrigin),
+                Pixel(cross, vertical ? origin.Y : origin.X), vertical,
+                (int)Math.Floor(strokePixels), (int)Math.Ceiling(strokePixels));
+        }
+
+        foreach (var y in new[] { 25.6, 93.2, 207.2, 237.2, 271.2, 305.2, 339.2, 373.2, 407.2, 499.77 })
+            Pair(y, 50, vertical: false);
+        foreach (var x in new[] { 25.6, 195.2, 241.2, 327.2, 421.2, 726.5, 768.1 })
+            Pair(x, 245, vertical: true);
+        Pair(195.2, 53, vertical: true);
+        Require(!dark(Pixel(420, origin.X), Pixel(465, origin.Y)),
+            "Request table rules must stop before the handover fields.");
+    }
+
+    private static Func<int, int, bool> ReadInk(BitmapSource bitmap, byte threshold = 180)
+    {
+        var stride = bitmap.PixelWidth * 4;
+        var pixels = new byte[stride * bitmap.PixelHeight];
+        bitmap.CopyPixels(pixels, stride, 0);
+        return (x, y) =>
+        {
+            var p = y * stride + x * 4;
+            return pixels[p] < threshold && pixels[p + 1] < threshold && pixels[p + 2] < threshold;
+        };
+    }
+
+    private static void RequireRulePair(Func<int, int, bool> dark, int start, int end, int cross, bool vertical,
+        int minWidth = 2, int maxWidth = 3)
+    {
+        var runs = new List<int>();
+        var length = 0;
+        for (var p = start; p <= end; p++)
+        {
+            if (vertical ? dark(p, cross) : dark(cross, p)) length++;
+            else if (length > 0)
+            {
+                runs.Add(length);
+                length = 0;
+            }
+        }
+        if (length > 0) runs.Add(length);
+        Require(runs.Count == 2, $"Expected two separate rules between pixels {start} and {end} at {cross}; found {runs.Count}.");
+        Require(runs.All(width => width >= minWidth && width <= maxWidth),
+            $"Expected {minWidth}–{maxWidth} pixels per stroke at 300 DPI; found {string.Join(',', runs)}.");
     }
 
     private static void CheckIdealFormSize(DeliveryVoucherPage sheet)

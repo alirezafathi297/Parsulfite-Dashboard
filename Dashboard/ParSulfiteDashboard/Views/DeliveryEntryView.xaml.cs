@@ -28,22 +28,6 @@ namespace ParSulfiteDashboard.Views;
 /// </summary>
 public partial class DeliveryEntryView : UserControl
 {
-    private static readonly string[] PersianMonthNames =
-    {
-        "فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور",
-        "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند",
-    };
-
-    /// <summary>
-    /// ToString is what the ComboBox renders; without this override the
-    /// record's auto-generated form ("NumberOption { Value = 1405, ... }")
-    /// shows up in the year/day dropdowns.
-    /// </summary>
-    private record NumberOption(int Value, string Display)
-    {
-        public override string ToString() => Display;
-    }
-
     /// <summary>One row of the page's line list, as the list shows it.</summary>
     private record LineItem(
         int Index, string Number, string Code, string Detail, Color Fill,
@@ -61,9 +45,6 @@ public partial class DeliveryEntryView : UserControl
             _ => (Color.FromRgb(0xFE, 0xF3, 0xC7), Color.FromRgb(0xB4, 0x53, 0x09)),
         };
 
-    /// <summary>Latest Persian year offered in the year dropdown.</summary>
-    private const int LastSelectableYear = 1420;
-
     /// <summary>A شوینده code as <see cref="ShooyandeProductCode"/> makes it, e.g. SL-F02-A5-W17.</summary>
     private static readonly Regex ShooyandeCode = new(@"^([A-Z]+)-F(\d{2})-(A\d+)-W(\d+)$");
     private static readonly Regex ShooyandeFormula = new(@"^([A-Z]+)-F(\d{1,2})-A(\d{1,2})$");
@@ -72,7 +53,6 @@ public partial class DeliveryEntryView : UserControl
 
     private readonly AppDataStore _dataStore;
     private readonly ExcelReportService _excelReportService = new();
-    private readonly PersianCalendar _persianCalendar = new();
     private Dictionary<SignatureRole, SignatureSlot> _signatureSlots = new();
     private ProductCategory? _selectedCategory;
 
@@ -148,7 +128,6 @@ public partial class DeliveryEntryView : UserControl
     private double _zoomLevel = 1.0;
     private bool _isSettingZoomBox;
     private DateTime _systemDay = DateTime.Today;
-    private int _automaticReportNumber;
     private const double ZoomStep = 0.1;
     private const double MinZoom = 0.5;
     private const double MaxZoom = 3.0;
@@ -159,7 +138,6 @@ public partial class DeliveryEntryView : UserControl
 
         InitializeComponent();
 
-        InitializePersianDatePicker();
         InitializeSignatureSlots();
 
         RavansazWeightBox.ItemsSource = WithCustom(ProductCatalog.RavansazWeights);
@@ -926,7 +904,7 @@ public partial class DeliveryEntryView : UserControl
                 break;
 
             case VoucherField.Date:
-                if (TryParsePersianDate(e.Text, out var date)) SelectDate(date);
+                if (PersianDate.TryParse(e.Text, out var date)) SelectDate(date);
                 break;
 
             default:
@@ -1033,59 +1011,6 @@ public partial class DeliveryEntryView : UserControl
         int.TryParse(PersianDigits.ToLatin(text), out value) && value > 0;
 
     /// <summary>A Jalali date as the sheet prints it, e.g. ۱۴۰۵/۰۶/۲۹.</summary>
-    private bool TryParsePersianDate(string text, out DateTime date)
-    {
-        date = default;
-
-        var parts = PersianDigits.ToLatin(text.Trim()).Split('/');
-        if (parts.Length != 3) return false;
-
-        if (!int.TryParse(parts[0], out var year) ||
-            !int.TryParse(parts[1], out var month) ||
-            !int.TryParse(parts[2], out var day))
-            return false;
-
-        if (month is < 1 or > 12) return false;
-
-        try
-        {
-            if (day < 1 || day > _persianCalendar.GetDaysInMonth(year, month)) return false;
-
-            date = _persianCalendar.ToDateTime(year, month, day, 0, 0, 0, 0);
-            return true;
-        }
-        catch (ArgumentOutOfRangeException)
-        {
-            // A year outside the calendar's range.
-            return false;
-        }
-    }
-
-    /// <summary>Moves the date pickers onto a date, as picking it by hand would.</summary>
-    private void SelectDate(DateTime date)
-    {
-        var year = _persianCalendar.GetYear(date);
-
-        var option = (YearBox.ItemsSource as IEnumerable<NumberOption>)
-            ?.FirstOrDefault(o => o.Value == year);
-        if (option is null)
-        {
-            // Archived reports can predate the normal five-year picker range.
-            option = new NumberOption(year, PersianDigits.ToPersian(year.ToString()));
-            YearBox.ItemsSource = ((YearBox.ItemsSource as IEnumerable<NumberOption>) ?? Enumerable.Empty<NumberOption>())
-                .Append(option).OrderBy(value => value.Value).ToList();
-        }
-
-        YearBox.SelectedItem = option;
-        MonthBox.SelectedIndex = _persianCalendar.GetMonth(date) - 1;
-
-        UpdateDayBoxItems();
-        DayBox.SelectedItem = (DayBox.ItemsSource as List<NumberOption>)
-            ?.FirstOrDefault(o => o.Value == _persianCalendar.GetDayOfMonth(date));
-
-        UpdateDateDisplayText();
-    }
-
     /// <summary>
     /// The lines the fields are holding but that are not on the page yet:
     /// every filled row of the روانساز list, or the one line the other
@@ -1157,131 +1082,53 @@ public partial class DeliveryEntryView : UserControl
         _isSettingZoomBox = false;
     }
 
-    // ------------------------------------------------------------------- date
+    // ------------------------------------------------------------- date/number
 
-    private void InitializePersianDatePicker()
+    private DateTime GetSelectedDate() => ReportDatePicker.SelectedDate;
+
+    private void SelectDate(DateTime date)
     {
-        var defaultDate = _systemDay;
-        var year = _persianCalendar.GetYear(defaultDate);
-        var month = _persianCalendar.GetMonth(defaultDate);
-        var day = _persianCalendar.GetDayOfMonth(defaultDate);
-
-        // A few years back for late entries, forward through 1420. Math.Max keeps
-        // the current year selectable even if the app is still in use past then.
-        var firstYear = Math.Min(year - 5, LastSelectableYear);
-        var lastYear = Math.Max(LastSelectableYear, year);
-
-        var yearOptions = Enumerable.Range(firstYear, lastYear - firstYear + 1)
-            .Select(y => new NumberOption(y, PersianDigits.ToPersian(y.ToString())))
-            .ToList();
-        YearBox.ItemsSource = yearOptions;
-        YearBox.SelectedItem = yearOptions.First(o => o.Value == year);
-
-        MonthBox.ItemsSource = PersianMonthNames;
-        MonthBox.SelectedIndex = month - 1;
-
-        UpdateDayBoxItems();
-        DayBox.SelectedItem = (DayBox.ItemsSource as List<NumberOption>)
-            ?.FirstOrDefault(o => o.Value == day);
-
-        UpdateDateDisplayText();
+        if (GetSelectedDate() == date.Date) return;
+        ReportDatePicker.SelectedDate = date;
+        ReportDate_Changed(this, EventArgs.Empty);
     }
 
-    private void UpdateDateDisplayText()
+    private void ReportDate_Changed(object sender, EventArgs e)
     {
-        if (YearBox.SelectedItem is NumberOption year && MonthBox.SelectedIndex >= 0 &&
-            DayBox.SelectedItem is NumberOption day)
-        {
-            var month = MonthBox.SelectedIndex + 1;
-            DateDisplayText.Text =
-                $"{PersianDigits.ToPersian(year.Value.ToString())}/{PersianDigits.ToPersian(month.ToString("00"))}/{PersianDigits.ToPersian(day.Value.ToString("00"))}";
-        }
-    }
-
-    private void EditDateButton_Click(object sender, RoutedEventArgs e)
-    {
-        var isEditing = DateEditPanel.Visibility == Visibility.Visible;
-        if (isEditing) UpdateDateDisplayText();
-
-        DateEditPanel.Visibility = isEditing ? Visibility.Collapsed : Visibility.Visible;
-        DateDisplayBorder.Visibility = isEditing ? Visibility.Visible : Visibility.Collapsed;
-        EditDateButton.Content = isEditing ? "✏" : "✔";
-    }
-
-    private void UpdateDayBoxItems()
-    {
-        if (YearBox.SelectedItem is not NumberOption year || MonthBox.SelectedIndex < 0) return;
-
-        var month = MonthBox.SelectedIndex + 1;
-        var daysInMonth = _persianCalendar.GetDaysInMonth(year.Value, month);
-        var previousDay = (DayBox.SelectedItem as NumberOption)?.Value ?? 1;
-
-        DayBox.ItemsSource = Enumerable.Range(1, daysInMonth)
-            .Select(d => new NumberOption(d, PersianDigits.ToPersian(d.ToString())))
-            .ToList();
-        DayBox.SelectedIndex = Math.Min(previousDay, daysInMonth) - 1;
-    }
-
-    private DateTime GetSelectedDate()
-    {
-        if (YearBox.SelectedItem is NumberOption year && MonthBox.SelectedIndex >= 0 &&
-            DayBox.SelectedItem is NumberOption day)
-        {
-            var month = MonthBox.SelectedIndex + 1;
-            var maxDay = _persianCalendar.GetDaysInMonth(year.Value, month);
-            return _persianCalendar.ToDateTime(year.Value, month, Math.Min(day.Value, maxDay), 0, 0, 0, 0);
-        }
-
-        return DateTime.Today;
-    }
-
-    private void YearOrMonth_Changed(object sender, SelectionChangedEventArgs e)
-    {
-        if (_isInitializing) return;
-
-        UpdateDayBoxItems();
-        UpdateDateDisplayText();
+        UpdateReportNumber();
         RefreshPreview();
     }
 
-    private void Day_Changed(object sender, SelectionChangedEventArgs e)
-    {
-        if (_isInitializing) return;
-
-        UpdateDateDisplayText();
-        RefreshPreview();
-    }
-
-    // ----------------------------------------------------------------- number
-
-    private void UpdateReportNumber()
-    {
-        _automaticReportNumber = _dataStore.GetDailyReportNumber(_systemDay);
-        ReportNumberBox.Text = Persian(_automaticReportNumber);
-    }
+    private void UpdateReportNumber() =>
+        ReportNumberBox.Text = Persian(_dataStore.GetReportNumber(GetSelectedDate()));
 
     private void RefreshSystemDay(DateTime today)
     {
         if (today == _systemDay) return;
 
         var previousDay = _systemDay;
-        var previousNumber = Persian(_automaticReportNumber);
         _systemDay = today;
-        _automaticReportNumber = _dataStore.GetDailyReportNumber(today);
-        var newNumber = Persian(_automaticReportNumber);
 
-        // Advance automatic values while keeping manually edited headers.
+        var current = new HistoryHeader(GetSelectedDate(), ReportNumberBox.Text);
         foreach (var page in _pages.Values)
         {
-            if (page.Header is { } header)
-                page.Header = new HistoryHeader(
-                    header.Date == previousDay ? today : header.Date,
-                    header.Number == previousNumber ? newNumber : header.Number);
+            if (page.Header is { } header && header.Date == previousDay)
+                page.Header = AdvanceHeader(header, today);
         }
 
-        if (GetSelectedDate() == previousDay) SelectDate(today);
-        if (ReportNumberBox.Text == previousNumber) ReportNumberBox.Text = newNumber;
+        if (current.Date != previousDay) return;
+        var advanced = AdvanceHeader(current, today);
+        ReportDatePicker.SelectedDate = advanced.Date;
+        ReportNumberBox.Text = advanced.Number;
         RefreshPreview();
+    }
+
+    private HistoryHeader AdvanceHeader(HistoryHeader header, DateTime date)
+    {
+        var number = header.Number == Persian(_dataStore.GetReportNumber(header.Date))
+            ? Persian(_dataStore.GetReportNumber(date))
+            : header.Number;
+        return new HistoryHeader(date, number);
     }
 
     /// <summary>
@@ -1411,7 +1258,7 @@ public partial class DeliveryEntryView : UserControl
         _isLoadingLine = true;
         try
         {
-            SelectDate(header.Date);
+            ReportDatePicker.SelectedDate = header.Date;
             ReportNumberBox.Text = header.Number;
             if (Page.Fields is { } fields)
             {
@@ -2088,7 +1935,7 @@ public partial class DeliveryEntryView : UserControl
             Page.SuggestionOffered = false;
             Page.Lines.Clear();
             Page.Lines.AddRange(draft.Lines.Select(line => CopyLine(line)));
-            SelectDate(draft.ReportDate);
+            ReportDatePicker.SelectedDate = draft.ReportDate;
             ReportNumberBox.Text = draft.Number is { } number ? Persian(number) : string.Empty;
             if (draft.Category == ProductCategory.Ravansaz)
             {
@@ -2146,7 +1993,7 @@ public partial class DeliveryEntryView : UserControl
         }
 
         // Each category is kept in a workbook of its own, so its name says which.
-        var suggestedName = $"گزارش تحویل {ProductCatalog.DisplayName(report!.Category)} {DateDisplayText.Text.Replace('/', '-')}.xlsx";
+        var suggestedName = $"گزارش تحویل {ProductCatalog.DisplayName(report!.Category)} {PersianDate.Format(report!.ReportDate).Replace('/', '-')}.xlsx";
         var dialog = new SaveFileDialog
         {
             Filter = "Excel Workbook (*.xlsx)|*.xlsx",

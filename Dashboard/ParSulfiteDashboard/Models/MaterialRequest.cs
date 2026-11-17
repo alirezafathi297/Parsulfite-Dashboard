@@ -3,7 +3,7 @@ using ParSulfiteDashboard.Utils;
 
 namespace ParSulfiteDashboard.Models;
 
-/// <summary>A raw-material request draft, independent of delivery reports and their numbering.</summary>
+/// <summary>A raw-material request draft with its own editable header and material lines.</summary>
 public sealed class MaterialRequest
 {
     public const int MaxLines = 5;

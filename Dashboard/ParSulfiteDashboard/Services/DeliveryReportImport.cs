@@ -19,7 +19,7 @@ public static class DeliveryReportImport
         {
             Category = category,
             ReportDate = date,
-            Number = useToday ? store.GetDailyReportNumber(today) : saved.Number,
+            Number = useToday ? store.GetReportNumber(today) : saved.Number,
             LabOfficerSignature = saved.LabOfficerSignature,
             WarehouseReceiverSignature = saved.WarehouseReceiverSignature,
             ProductionDelivererSignature = saved.ProductionDelivererSignature,

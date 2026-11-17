@@ -29,127 +29,6 @@
             </Viewbox>
         </DataTemplate>
 
-        <!-- The روانساز table's cells: the app's inputs, cut down to a row's height. -->
-        <Style x:Key="CellTextBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
-            <Setter Property="MinHeight" Value="36" />
-            <Setter Property="Height" Value="36" />
-            <Setter Property="Margin" Value="0" />
-            <Setter Property="Padding" Value="4,0" />
-            <Setter Property="FontSize" Value="16" />
-            <Setter Property="FontWeight" Value="Bold" />
-            <Setter Property="TextAlignment" Value="Center" />
-            <Setter Property="BorderThickness" Value="1" />
-        </Style>
-        <Style x:Key="CellComboBox" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
-            <Setter Property="MinHeight" Value="36" />
-            <Setter Property="Height" Value="36" />
-            <Setter Property="Margin" Value="0" />
-            <Setter Property="Padding" Value="6,0" />
-            <Setter Property="FontSize" Value="16" />
-            <Setter Property="BorderThickness" Value="1" />
-        </Style>
-
-        <!-- The tables the product cards are laid out in: a tinted strip of
-             column headings over a row of inputs, sections split by a hairline. -->
-        <Style x:Key="TableHead" TargetType="Border">
-            <Setter Property="Background" Value="#F8FAFC" />
-            <Setter Property="Padding" Value="10,6" />
-        </Style>
-        <Style x:Key="TableRow" TargetType="Border">
-            <Setter Property="BorderBrush" Value="#E2E8F0" />
-            <Setter Property="BorderThickness" Value="0,1,0,0" />
-            <Setter Property="Padding" Value="10,4" />
-        </Style>
-        <!-- A line on the page: the whole row is the button that loads it back.
-             Square, so the rows stack into one table; tinted on hover. -->
-        <Style x:Key="LineRow" TargetType="Button">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Padding" Value="10,7,6,7" />
-            <Setter Property="Margin" Value="0" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Grid>
-                            <Border Background="{TemplateBinding Background}" />
-                            <Border x:Name="hover" Background="{StaticResource BrandLightBrush}" Opacity="0" />
-                            <ContentPresenter Margin="{TemplateBinding Padding}"
-                                              HorizontalAlignment="Stretch" VerticalAlignment="Center" />
-                        </Grid>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="hover" Property="Opacity" Value="0.7" />
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="hover" Property="Opacity" Value="1" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <!-- Takes a line off the page: a quiet bin that only turns red when the
-             pointer is on it, so a row of them does not shout. -->
-        <Style x:Key="RowDeleteButton" TargetType="Button">
-            <Setter Property="Content" Value="&#xE74D;" />
-            <Setter Property="FontFamily" Value="Segoe MDL2 Assets" />
-            <Setter Property="FontSize" Value="14" />
-            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
-            <Setter Property="Width" Value="32" />
-            <Setter Property="Height" Value="32" />
-            <Setter Property="Margin" Value="0,0,8,0" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <!-- The glyph's font is set on the TextBlock itself: the app's
-                             implicit TextBlock style would otherwise put it back to
-                             the Persian face, which has no such glyph. -->
-                        <Border x:Name="bd" Background="Transparent" CornerRadius="6">
-                            <TextBlock Text="{TemplateBinding Content}" FontFamily="{TemplateBinding FontFamily}"
-                                       FontSize="{TemplateBinding FontSize}"
-                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="bd" Property="Background" Value="#FEE2E2" />
-                                <Setter Property="Foreground" Value="{StaticResource ErrorBrush}" />
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="bd" Property="Background" Value="#FECACA" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <!-- The line count on a category tab: a small pill that reads on both
-             the white tab and the blue one that is chosen. Hidden until the page
-             has a line. -->
-        <Style x:Key="TabBadge" TargetType="Border">
-            <Setter Property="Background" Value="{StaticResource BrandTintBrush}" />
-            <Setter Property="CornerRadius" Value="8" />
-            <Setter Property="Padding" Value="6,0" />
-            <Setter Property="Margin" Value="7,0,0,0" />
-            <Setter Property="MinWidth" Value="18" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="Visibility" Value="Collapsed" />
-            <Style.Triggers>
-                <DataTrigger Binding="{Binding IsChecked, RelativeSource={RelativeSource AncestorType=RadioButton}}" Value="True">
-                    <Setter Property="Background" Value="#40FFFFFF" />
-                </DataTrigger>
-            </Style.Triggers>
-        </Style>
-
-        <Style x:Key="TableHeading" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
-            <Setter Property="FontSize" Value="15" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
-        </Style>
     </UserControl.Resources>
 
     <Grid>
@@ -160,11 +39,11 @@
              export has to say goes to the status island over the preview rather
              than into this bar. -->
         <Border DockPanel.Dock="Bottom" Background="{StaticResource CardBrush}"
-                BorderBrush="#E2E8F0" BorderThickness="0,1,0,0" Padding="18,10">
+                BorderBrush="#E2E8F0" BorderThickness="0,1,0,0" Padding="{StaticResource ActionBarPadding}">
             <Grid FlowDirection="RightToLeft">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="{StaticResource FormPanelWidth}" />
-                    <ColumnDefinition Width="14" />
+                    <ColumnDefinition Width="{StaticResource PageColumnGap}" />
                     <ColumnDefinition Width="*" MinWidth="240" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
@@ -229,27 +108,32 @@
             </Grid>
         </Border>
 
-        <Grid FlowDirection="RightToLeft" Margin="18,18,18,0">
+        <Grid FlowDirection="RightToLeft" Margin="{StaticResource FormPageMargin}">
             <Grid.ColumnDefinitions>
                 <!-- Column 0 renders rightmost here, so the fields sit on the
                      right and the preview fills the left of the page. -->
                 <ColumnDefinition Width="{StaticResource FormPanelWidth}" />
-                <ColumnDefinition Width="14" />
+                <ColumnDefinition Width="{StaticResource PageColumnGap}" />
                 <ColumnDefinition Width="*" MinWidth="240" />
             </Grid.ColumnDefinitions>
 
             <!-- Fields -->
-            <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <ScrollViewer Grid.Column="0" FlowDirection="LeftToRight"
+                          VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <ScrollViewer.Resources>
                     <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
                         <Setter Property="FontSize" Value="16" />
                     </Style>
                 </ScrollViewer.Resources>
-                <StackPanel>
+                <StackPanel FlowDirection="RightToLeft">
                     <!-- Date + category -->
                     <Border x:Name="DateCategoryCard" Style="{StaticResource Card}">
                         <StackPanel>
                             <TextBlock Text="تاریخ و نوع محصول" Style="{StaticResource SectionTitle}" />
+
+                            <Label Content="تاریخ" />
+                            <controls:PersianDatePicker x:Name="ReportDatePicker" Margin="0,0,0,14" TabIndex="4"
+                                                        KeyboardNavigation.TabNavigation="Local" DateChanged="ReportDate_Changed" />
 
                             <!-- Counts on by itself from the last working day's
                                  report, but editable so the first number — or a
@@ -259,38 +143,6 @@
                                      Foreground="{StaticResource BrandDarkBrush}"
                                      PreviewTextInput="PersianDigitsOnly_PreviewTextInput"
                                      TextChanged="Field_Changed" />
-
-                            <Label Content="تاریخ" />
-                            <Grid Margin="0,0,0,14">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-
-                                <Border x:Name="DateDisplayBorder" Grid.Column="0" Background="{StaticResource BrandLightBrush}"
-                                        CornerRadius="8" Padding="10,0" MinHeight="{StaticResource InputHeight}"
-                                        BorderBrush="{StaticResource BorderBrushColor}" BorderThickness="1">
-                                    <TextBlock x:Name="DateDisplayText" FontWeight="Bold" VerticalAlignment="Center" />
-                                </Border>
-
-                                <!-- Kept LeftToRight so the date reads ۱۴۰۵/۰۵/۱۶ (year/month/day). -->
-                                <Grid x:Name="DateEditPanel" Grid.Column="0" Visibility="Collapsed" FlowDirection="LeftToRight">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="8" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="8" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <ComboBox x:Name="YearBox" Grid.Column="0" Margin="0" TabIndex="1" SelectionChanged="YearOrMonth_Changed" />
-                                    <ComboBox x:Name="MonthBox" Grid.Column="2" Margin="0" TabIndex="2" SelectionChanged="YearOrMonth_Changed" />
-                                    <ComboBox x:Name="DayBox" Grid.Column="4" Margin="0" TabIndex="3" SelectionChanged="Day_Changed" />
-                                </Grid>
-
-                                <Button x:Name="EditDateButton" Grid.Column="1" Content="✏"
-                                        Width="{StaticResource InputHeight}" Height="{StaticResource InputHeight}"
-                                        Padding="0" Margin="8,0,0,0" TabIndex="4" Style="{StaticResource IconButton}" Click="EditDateButton_Click" />
-                            </Grid>
 
                             <Label Content="نوع محصول" />
                             <ComboBox x:Name="CategoryBox" Margin="0" TabIndex="5" SelectionChanged="CategoryBox_SelectionChanged">
@@ -302,7 +154,7 @@
                     </Border>
 
                     <!-- شوینده / متابی سولفیت: the product, count, unit and Lab.No. -->
-                    <Border x:Name="ProductCodeCard" Style="{StaticResource Card}" Padding="14">
+                    <Border x:Name="ProductCodeCard" Style="{StaticResource Card}">
                         <StackPanel>
                             <Grid Margin="0,0,0,8">
                                 <TextBlock Text="کالا و مقدار" Style="{StaticResource SectionTitle}" Margin="0"
@@ -474,7 +326,7 @@
                         </StackPanel>
                     </Border>
 
-                    <Border x:Name="MetabisulfiteCard" Style="{StaticResource Card}" Visibility="Collapsed" Padding="14">
+                    <Border x:Name="MetabisulfiteCard" Style="{StaticResource Card}" Visibility="Collapsed">
                         <StackPanel>
                             <TextBlock Text="کالا و مقدار" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
                             <Border BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" ClipToBounds="True">
@@ -506,7 +358,7 @@
                     </Border>
 
                     <!-- روانساز: choose a code for each editable product row. -->
-                    <Border x:Name="RavansazCard" Style="{StaticResource Card}" Visibility="Collapsed" Padding="14">
+                    <Border x:Name="RavansazCard" Style="{StaticResource Card}" Visibility="Collapsed">
                         <StackPanel>
                             <Grid Margin="0,0,0,8">
                                 <TextBlock Text="کالا و مقدار" Style="{StaticResource SectionTitle}" Margin="0" />
@@ -553,7 +405,7 @@
 
                     <!-- The page's rows so far, as a table like the product cards:
                          click a row to change it, the bin to take it off. -->
-                    <Border Style="{StaticResource Card}" Padding="14">
+                    <Border Style="{StaticResource Card}">
                         <StackPanel>
                             <Grid Margin="0,0,0,8">
                                 <TextBlock Text="ردیف‌های برگه" Style="{StaticResource SectionTitle}" Margin="0"
@@ -744,7 +596,7 @@
                          thing, so either one switches the other. The count is the
                          lines on that page, shown once there are any. -->
                     <Border Grid.Row="0" Style="{StaticResource SegmentTrack}" HorizontalAlignment="Center"
-                            Margin="0,12,0,0">
+                            Margin="0,8,0,0">
                         <StackPanel Orientation="Horizontal">
                             <RadioButton x:Name="RavansazTab" Tag="Ravansaz" Style="{StaticResource SegmentButton}"
                                          Padding="18,6" Checked="CategoryTab_Checked">
@@ -785,7 +637,7 @@
                             <Grid.LayoutTransform>
                                 <ScaleTransform x:Name="PreviewScale" />
                             </Grid.LayoutTransform>
-                            <Border Margin="22">
+                            <Border Margin="{StaticResource PreviewSheetMargin}">
                                 <Border.Effect>
                                     <DropShadowEffect Color="#0F172A" BlurRadius="22" ShadowDepth="4" Opacity="0.25" />
                                 </Border.Effect>

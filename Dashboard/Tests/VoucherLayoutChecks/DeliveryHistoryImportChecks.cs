@@ -46,7 +46,7 @@ internal static class DeliveryHistoryImportChecks
         Require(original.Id != saved.Id && original.SubmittedAt == default && !ReferenceEquals(original.Lines[0], saved.Lines[0]),
             "Import must create a separate, unfiled copy rather than modify the history item.");
         var forToday = DeliveryReportImport.CreateDraft(saved, store, true, today);
-        Require(forToday.ReportDate == today && forToday.Number == store.GetDailyReportNumber(today)
+        Require(forToday.ReportDate == today && forToday.Number == store.GetReportNumber(today)
             && forToday.Lines.All(line => line.LabNo == store.GetNextLabNo(ProductCategory.Shooyande)),
             "Today mode must recalculate all three metadata fields using today's category records.");
         Require(forToday.Lines.Select(line => (line.ProductCode, line.Quantity, line.Unit))
@@ -65,7 +65,7 @@ internal static class DeliveryHistoryImportChecks
 
         // Preserve a different category's unfinished quantity, date and manual number.
         var entry = new DeliveryEntryView(store);
-        var sourceDate = Text(entry, "DateDisplayText");
+        var sourceDate = EntryDate(entry);
         ((TextBox)entry.FindName("ReportNumberBox")).Text = "۷۷۷";
         var firstRow = (Grid)((StackPanel)entry.FindName("RavansazRows")).Children.OfType<Border>().Skip(1).First().Child;
         var pendingQuantity = firstRow.Children.OfType<TextBox>().Single();
@@ -89,18 +89,18 @@ internal static class DeliveryHistoryImportChecks
         extraQuantity.Text = "۶";
         var categories = (ComboBox)entry.FindName("CategoryBox");
         categories.SelectedIndex = 0;
-        Require(pendingQuantity.Text == "۹" && Text(entry, "DateDisplayText") == sourceDate
+        Require(pendingQuantity.Text == "۹" && EntryDate(entry) == sourceDate
             && ((TextBox)entry.FindName("ReportNumberBox")).Text == "۷۷۷",
             "Importing another category must preserve the original category's unfinished quantity, date and number.");
         Apply(entry, DeliveryReportImport.CreateDraft(ravansaz, store, true, today));
         built = Build(entry);
-        Require(built.Lines.Count == 1 && built.ReportDate == today && built.Number == store.GetDailyReportNumber(today)
+        Require(built.Lines.Count == 1 && built.ReportDate == today && built.Number == store.GetReportNumber(today)
             && built.Lines[0].LabNo == store.GetNextLabNo(ProductCategory.Ravansaz),
             "Today import must replace target pending rows and use today's metadata without duplicates.");
         categories.SelectedIndex = 1;
         Require(((TextBox)entry.FindName("QuantityBox")).Text == "۵" && ((TextBox)entry.FindName("FormulaBox")).Text == "KA-F09-A10"
             && ((TextBox)entry.FindName("ReportNumberBox")).Text == "۱۳۷"
-            && Text(entry, "DateDisplayText") == PersianDate.Format(saved.ReportDate) && extraQuantity.Text == "۶",
+            && EntryDate(entry) == PersianDate.Format(saved.ReportDate) && extraQuantity.Text == "۶",
             "Switching back must restore the other category's imported header and partially edited input fields.");
 
         Apply(entry, original);
@@ -189,7 +189,9 @@ internal static class DeliveryHistoryImportChecks
         return surface;
     }
 
-    private static string Text(DeliveryEntryView view, string name) => ((TextBlock)view.FindName(name)).Text;
+    private static string EntryDate(DeliveryEntryView entry) =>
+        PersianDate.Format(((PersianDatePicker)entry.FindName("ReportDatePicker")).SelectedDate);
+
     private static void Apply(DeliveryEntryView view, DeliveryReport draft) => typeof(DeliveryEntryView)
         .GetMethod("ApplyHistoryImport", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(view, new object[] { draft });
     private static DeliveryReport Build(DeliveryEntryView view)

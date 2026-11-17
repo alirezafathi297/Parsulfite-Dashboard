@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Printing;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -15,6 +14,7 @@ public partial class MaterialRequestView : UserControl
     private sealed class RequestDraft
     {
         public MaterialRequest Request { get; init; } = new();
+        public DateTime? Date { get; set; }
         public string MaterialName { get; set; } = string.Empty;
         public string MaterialCode { get; set; } = string.Empty;
         public string Specification { get; set; } = string.Empty;
@@ -27,14 +27,16 @@ public partial class MaterialRequestView : UserControl
 
     private readonly Dictionary<ProductCategory, RequestDraft> _drafts = AppDataStore.Categories
         .ToDictionary(category => category, category => new RequestDraft { Request = new MaterialRequest { Category = category } });
+    private readonly AppDataStore _dataStore;
     private ProductCategory _category = ProductCategory.Ravansaz;
     private bool _isLoading = true;
     private bool _updatingZoom;
     private double _zoom = 1;
     private RequestDraft Draft => _drafts[_category];
 
-    public MaterialRequestView()
+    public MaterialRequestView(AppDataStore dataStore)
     {
+        _dataStore = dataStore;
         InitializeComponent();
         MaterialPackagingBox.ItemsSource = new[] { "فله ای", "جامبو فله ای", "کیسه", "جامبو 1تنی", "بشکه 50کیلویی", "بشکه 200کیلویی" };
         MaterialPackagingBox.AddHandler(TextBoxBase.TextChangedEvent, new TextChangedEventHandler(Field_Changed));
@@ -45,7 +47,6 @@ public partial class MaterialRequestView : UserControl
     private void CaptureDraft()
     {
         Draft.Request.Number = RequestNumberBox.Text.Trim();
-        Draft.Request.DateText = RequestDateBox.Text.Trim();
         Draft.Request.RequiredDateText = RequiredDateBox.Text.Trim();
         Draft.Request.RequiredTimeText = RequiredTimeBox.Text.Trim();
         Draft.Request.ProductionSupervisor = ProductionSupervisorBox.Text.Trim();
@@ -66,8 +67,14 @@ public partial class MaterialRequestView : UserControl
     private void LoadDraft()
     {
         _isLoading = true;
+        if (Draft.Date is not { } date)
+        {
+            date = DateTime.Today;
+            Draft.Date = date;
+            Draft.Request.Number = NumberFor(date);
+        }
         RequestNumberBox.Text = Draft.Request.Number;
-        RequestDateBox.Text = Draft.Request.DateText;
+        RequestDatePicker.SelectedDate = date;
         RequiredDateBox.Text = Draft.Request.RequiredDateText;
         RequiredTimeBox.Text = Draft.Request.RequiredTimeText;
         ProductionSupervisorBox.Text = Draft.Request.ProductionSupervisor;
@@ -115,6 +122,20 @@ public partial class MaterialRequestView : UserControl
 
     private void Field_Changed(object sender, TextChangedEventArgs e) => FieldsChanged();
     private void Packaging_Changed(object sender, SelectionChangedEventArgs e) => FieldsChanged();
+
+    private void RequestDate_Changed(object sender, EventArgs e)
+    {
+        var date = RequestDatePicker.SelectedDate;
+        Draft.Date = date;
+
+        _isLoading = true;
+        RequestNumberBox.Text = NumberFor(date);
+        _isLoading = false;
+        FieldsChanged();
+    }
+
+    private string NumberFor(DateTime date) => Persian(_dataStore.GetReportNumber(date));
+
     private void FieldsChanged()
     {
         if (_isLoading) return;
@@ -157,7 +178,7 @@ public partial class MaterialRequestView : UserControl
             lines.Add(PendingLine());
         return new MaterialRequest
         {
-            Category = _category, Number = Draft.Request.Number, DateText = Draft.Request.DateText,
+            Category = _category, Number = Draft.Request.Number, DateText = PersianDate.Format(RequestDatePicker.SelectedDate),
             RequiredDateText = Draft.Request.RequiredDateText, RequiredTimeText = Draft.Request.RequiredTimeText,
             ProductionSupervisor = Draft.Request.ProductionSupervisor, ApprovedBy = Draft.Request.ApprovedBy,
             DeliveredBy = Draft.Request.DeliveredBy, ReceivedBy = Draft.Request.ReceivedBy,
@@ -171,7 +192,7 @@ public partial class MaterialRequestView : UserControl
         RequestPreview.Apply(request);
         MaterialLinesList.ItemsSource = Draft.Request.Lines.ToArray();
         EmptyRequestText.Visibility = Draft.Request.Lines.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        MaterialRowsHeading.Text = $"ردیف‌های برگه · {Persian(Draft.Request.Lines.Count)} از {Persian(MaterialRequest.MaxLines)}";
+        MaterialRowsHeading.Text = $"{Persian(Draft.Request.Lines.Count)} از {Persian(MaterialRequest.MaxLines)}";
         AddMaterialButton.Content = Draft.EditingId is null ? "افزودن به برگه" : "ذخیره ویرایش ردیف";
         AddMaterialButton.IsEnabled = Draft.EditingId is not null || Draft.Request.Lines.Count < MaterialRequest.MaxLines;
         CancelMaterialEditButton.Visibility = HasPendingLine ? Visibility.Visible : Visibility.Collapsed;
@@ -260,50 +281,17 @@ public partial class MaterialRequestView : UserControl
         { ShowError("برگه پنج ردیف دارد؛ ردیف تازه را پاک کنید یا یکی از ردیف‌های برگه را حذف کنید."); return; }
         if (request.Lines.Count == 0) { ShowError("حداقل یک ماده اولیه به درخواست اضافه کنید."); return; }
         if (request.Lines.Any(line => !ValidateLine(line))) return;
-        if (!IsValidDate(request.DateText)) { ShowError("تاریخ شمسی را به صورت سال/ماه/روز وارد کنید."); return; }
-        if (request.RequiredDateText.Length > 0 && !IsValidDate(request.RequiredDateText))
+        if (request.RequiredDateText.Length > 0 && !PersianDate.TryParse(request.RequiredDateText, out _))
         { ShowError("تاریخ تحویل را به صورت سال/ماه/روز وارد کنید."); return; }
         if (request.RequiredTimeText.Length > 0 && !TimeSpan.TryParseExact(PersianDigits.ToLatin(request.RequiredTimeText),
             new[] { @"h\:mm", @"hh\:mm" }, CultureInfo.InvariantCulture, out _))
         { ShowError("ساعت تحویل را به صورت ساعت:دقیقه، مانند ۱۴:۳۰ وارد کنید."); return; }
         try
         {
-            var dialog = new PrintDialog();
-            try
-            {
-                var initial = (dialog.PrintQueue?.UserPrintTicket ?? dialog.PrintQueue?.DefaultPrintTicket ?? new PrintTicket()).Clone();
-                initial.PageMediaSize = new PageMediaSize(PageMediaSizeName.ISOA5);
-                initial.PageOrientation = PageOrientation.Landscape;
-                dialog.PrintTicket = initial;
-            }
-            catch (Exception) { /* The final dialog can select media the driver supports. */ }
-            if (dialog.ShowDialog() != true) return;
-            var ticket = dialog.PrintTicket.Clone();
-            ticket.PageScalingFactor = 100;
-            var queue = dialog.PrintQueue;
-            if (queue is not null)
-                ticket = queue.MergeAndValidatePrintTicket(queue.DefaultPrintTicket ?? new PrintTicket(), ticket).ValidatedPrintTicket;
-            dialog.PrintTicket = ticket;
-            var capabilities = queue?.GetPrintCapabilities(ticket);
-            var paper = DeliveryVoucherPrintLayout.ResolvePaperSize(ticket, capabilities,
-                new Size(dialog.PrintableAreaWidth, dialog.PrintableAreaHeight));
-            var area = capabilities?.PageImageableArea;
-            var printable = area is null ? new Rect(paper) : new Rect(area.OriginWidth, area.OriginHeight, area.ExtentWidth, area.ExtentHeight);
-            var sheet = new MaterialRequestPage();
-            sheet.Apply(request);
-            var document = DeliveryVoucherPrintLayout.CreateDocument(sheet, paper, printable);
-            dialog.PrintDocument(document.DocumentPaginator, $"درخواست مواد اولیه {ProductCatalog.DisplayName(_category)} {request.DateText}");
+            RequestFormPrinting.Print(() => MaterialRequestPage.CreateForPrint(request),
+                $"درخواست مواد اولیه {ProductCatalog.DisplayName(_category)} {request.DateText}");
         }
         catch (Exception ex) { ShowError($"خطا در چاپ درخواست: {ex.Message}"); }
-    }
-
-    private static bool IsValidDate(string text)
-    {
-        var parts = PersianDigits.ToLatin(text).Split('/');
-        if (parts.Length != 3 || !int.TryParse(parts[0], out var year)
-            || !int.TryParse(parts[1], out var month) || !int.TryParse(parts[2], out var day)) return false;
-        try { _ = new PersianCalendar().ToDateTime(year, month, day, 0, 0, 0, 0); return true; }
-        catch (ArgumentOutOfRangeException) { return false; }
     }
 
     private void ZoomIn_Click(object sender, RoutedEventArgs e) => SetZoom(_zoom + 0.1);

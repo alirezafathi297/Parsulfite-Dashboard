@@ -18,6 +18,7 @@
   <ItemGroup>
     <Resource Include="Assets\logo.png" />
     <Resource Include="Assets\detergent-recipes.json" />
+    <Resource Include="Assets\packaging-supplies.json" />
     <!-- The company's own report workbook, filled in at export time. -->
     <Resource Include="Assets\report-template.xlsx" />
     <!-- The mark the report prints, lifted out of that workbook so the preview

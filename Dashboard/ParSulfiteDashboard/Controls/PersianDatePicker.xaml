@@ -1,0 +1,34 @@
+<UserControl x:Class="ParSulfiteDashboard.Controls.PersianDatePicker"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             IsTabStop="False">
+    <Grid FlowDirection="RightToLeft">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+
+        <Border x:Name="DateDisplayBorder" Background="{StaticResource BrandLightBrush}"
+                CornerRadius="8" Padding="10,0" MinHeight="{StaticResource InputHeight}"
+                BorderBrush="{StaticResource BorderBrushColor}" BorderThickness="1">
+            <TextBlock x:Name="DateDisplayText" FontWeight="Bold" FontSize="16" VerticalAlignment="Center" />
+        </Border>
+
+        <Grid x:Name="DateEditPanel" Visibility="Collapsed" FlowDirection="LeftToRight">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition />
+                <ColumnDefinition Width="8" />
+                <ColumnDefinition />
+                <ColumnDefinition Width="8" />
+                <ColumnDefinition />
+            </Grid.ColumnDefinitions>
+            <ComboBox x:Name="YearBox" Margin="0" AutomationProperties.Name="سال" SelectionChanged="YearOrMonth_Changed" />
+            <ComboBox x:Name="MonthBox" Grid.Column="2" Margin="0" AutomationProperties.Name="ماه" SelectionChanged="YearOrMonth_Changed" />
+            <ComboBox x:Name="DayBox" Grid.Column="4" Margin="0" AutomationProperties.Name="روز" SelectionChanged="Day_Changed" />
+        </Grid>
+
+        <Button x:Name="EditDateButton" Grid.Column="1" Content="✏" AutomationProperties.Name="ویرایش تاریخ"
+                Width="{StaticResource InputHeight}" Height="{StaticResource InputHeight}"
+                Padding="0" Margin="8,0,0,0" Style="{StaticResource IconButton}" Click="EditDateButton_Click" />
+    </Grid>
+</UserControl>

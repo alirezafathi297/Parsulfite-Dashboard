@@ -14,7 +14,7 @@ namespace ParSulfiteDashboard;
 /// </summary>
 public partial class MainWindow : Window
 {
-    private enum AppPage { DeliveryEntry, MaterialRequest, DetergentIngredients, TagMaker }
+    private enum AppPage { DeliveryEntry, MaterialRequest, PackagingRequest, DetergentIngredients, TagMaker }
 
     private const double ScrimOpacity = 0.35;
 
@@ -23,7 +23,8 @@ public partial class MainWindow : Window
     private readonly AppDataStore _dataStore = new();
 
     private readonly DeliveryEntryView _deliveryEntryView;
-    private readonly MaterialRequestView _materialRequestView;
+    private MaterialRequestView? _materialRequestView;
+    private PackagingRequestView? _packagingRequestView;
     private DetergentIngredientsView? _detergentIngredientsView;
     private readonly TagMakerView _tagMakerView;
 
@@ -33,7 +34,6 @@ public partial class MainWindow : Window
         FitToScreen();
 
         _deliveryEntryView = new DeliveryEntryView(_dataStore);
-        _materialRequestView = new MaterialRequestView();
         _tagMakerView = new TagMakerView();
 
         Navigate(AppPage.DeliveryEntry);
@@ -61,7 +61,8 @@ public partial class MainWindow : Window
         PageHost.Content = page switch
         {
             AppPage.DeliveryEntry => _deliveryEntryView,
-            AppPage.MaterialRequest => _materialRequestView,
+            AppPage.MaterialRequest => _materialRequestView ??= new MaterialRequestView(_dataStore),
+            AppPage.PackagingRequest => _packagingRequestView ??= new PackagingRequestView(),
             AppPage.DetergentIngredients => _detergentIngredientsView ??= new DetergentIngredientsView(),
             _ => _tagMakerView,
         };
@@ -70,6 +71,7 @@ public partial class MainWindow : Window
         {
             AppPage.DeliveryEntry => "فرم ثبت تحویل روزانه",
             AppPage.MaterialRequest => "فرم ثبت درخواست مواد اولیه از انبار",
+            AppPage.PackagingRequest => PackagingRequestView.PageTitle,
             AppPage.DetergentIngredients => "مقادیر مواد اولیه شوینده",
             _ => "ساخت اتیکت محصول",
         };
@@ -78,6 +80,7 @@ public partial class MainWindow : Window
 
         DeliveryEntryNavItem.Tag = page == AppPage.DeliveryEntry ? "active" : null;
         MaterialRequestNavItem.Tag = page == AppPage.MaterialRequest ? "active" : null;
+        PackagingRequestNavItem.Tag = page == AppPage.PackagingRequest ? "active" : null;
         DetergentIngredientsNavItem.Tag = page == AppPage.DetergentIngredients ? "active" : null;
         TagMakerNavItem.Tag = page == AppPage.TagMaker ? "active" : null;
 
@@ -89,6 +92,7 @@ public partial class MainWindow : Window
     private void TagMakerNavItem_Click(object sender, RoutedEventArgs e) => Navigate(AppPage.TagMaker);
 
     private void MaterialRequestNavItem_Click(object sender, RoutedEventArgs e) => Navigate(AppPage.MaterialRequest);
+    private void PackagingRequestNavItem_Click(object sender, RoutedEventArgs e) => Navigate(AppPage.PackagingRequest);
 
     private void DetergentIngredientsNavItem_Click(object sender, RoutedEventArgs e) => Navigate(AppPage.DetergentIngredients);
 

@@ -27,7 +27,7 @@ internal static class DeliveryHistoryRemovalChecks
         var otherBefore = File.ReadAllBytes(otherPath);
         var date = DateTime.Today.AddDays(2);
         var labBefore = store.GetNextLabNo(ProductCategory.Ravansaz);
-        var numberBefore = store.GetDailyReportNumber(date);
+        var numberBefore = store.GetReportNumber(date);
 
         var history = new DeliveryHistoryView(store, ProductCategory.Ravansaz);
         var list = (ListBox)history.FindName("HistoryList");
@@ -59,7 +59,7 @@ internal static class DeliveryHistoryRemovalChecks
         Require(reopened.GetReports().All(report => report.Id != latest.Id)
             && reopened.LatestReport(ProductCategory.Ravansaz)?.Id == old.Id
             && reopened.GetNextLabNo(ProductCategory.Ravansaz) == labBefore
-            && reopened.GetDailyReportNumber(date) == numberBefore,
+            && reopened.GetReportNumber(date) == numberBefore,
             "Removal must persist after reopening and retain report/Lab.No numbering references.");
         var afterDelete = File.ReadAllBytes(categoryPath);
         Require(!store.RemoveReport(ProductCategory.Shooyande, old.Id)

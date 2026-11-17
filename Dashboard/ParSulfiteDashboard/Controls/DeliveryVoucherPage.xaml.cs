@@ -159,48 +159,20 @@ public partial class DeliveryVoucherPage : UserControl
         for (var i = 0; i < y.Length - 1; i++)
             y[i + 1] = y[i] + Sheet.RowDefinitions[i].Height.Value;
 
-        const double halfGap = 1.2;
-        // Compensate for stroke-width changes at the outside edges so the
-        // printed form retains the original 0.8-DIP rules' exact outer size.
-        var outerInset = (FormRules.StrokeThickness - 0.8) / 2;
-        var rules = new StreamGeometry();
-        using (var drawing = rules.Open())
-        {
-            void Line(double x1, double y1, double x2, double y2)
-            {
-                drawing.BeginFigure(new Point(x1, y1), isFilled: false, isClosed: false);
-                drawing.LineTo(new Point(x2, y2), isStroked: true, isSmoothJoin: false);
-            }
+        const double halfGap = DoubleFormRules.HalfGap;
+        var rules = new DoubleFormRules();
+        rules.Outline(new Rect(0, 0, x[^1], y[^1]));
+        for (var i = 1; i < y.Length - 1; i++)
+            rules.Horizontal(y[i], -halfGap, x[^1] + halfGap);
 
-            void Vertical(int column, double top, double bottom)
-            {
-                var inset = column == 0 ? outerInset : column == x.Length - 1 ? -outerInset : 0;
-                Line(x[column] - halfGap + inset, top, x[column] - halfGap + inset, bottom);
-                Line(x[column] + halfGap + inset, top, x[column] + halfGap + inset, bottom);
-            }
+        foreach (var column in new[] { 1, 6 })
+            rules.Vertical(x[column], y[0] + halfGap, y[1] - halfGap);
+        foreach (var column in new[] { 2, 3, 4, 7 })
+            rules.Vertical(x[column], y[1] + halfGap, y[9] - halfGap);
+        foreach (var column in new[] { 2, 5 })
+            rules.Vertical(x[column], y[9] + halfGap, y[10] - halfGap);
 
-            foreach (var edge in y)
-            {
-                var inset = edge == 0 ? outerInset : edge == y[^1] ? -outerInset : 0;
-                Line(-halfGap + outerInset, edge - halfGap + inset, x[^1] + halfGap - outerInset, edge - halfGap + inset);
-                Line(-halfGap + outerInset, edge + halfGap + inset, x[^1] + halfGap - outerInset, edge + halfGap + inset);
-            }
-
-            Vertical(0, -halfGap, y[^1] + halfGap);
-            Vertical(x.Length - 1, -halfGap, y[^1] + halfGap);
-            foreach (var column in new[] { 1, 6 })
-                Vertical(column, y[0] + halfGap, y[1] - halfGap);
-            foreach (var column in new[] { 2, 3, 4, 7 })
-                Vertical(column, y[1] + halfGap, y[9] - halfGap);
-            foreach (var column in new[] { 2, 5 })
-                Vertical(column, y[9] + halfGap, y[10] - halfGap);
-        }
-
-        // Keep the path's own bounds positive so WPF does not clip the outer
-        // stroke. The canvas places it back around the cell-edge centerlines.
-        rules.Transform = new TranslateTransform(1.6, 1.6);
-        rules.Freeze();
-        FormRules.Data = rules;
+        rules.DrawOn(FormRules, rules.EdgeInset);
     }
 
     /// <summary>One bordered cell of the table, written on like the paper form.</summary>

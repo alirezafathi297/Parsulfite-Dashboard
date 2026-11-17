@@ -10,6 +10,10 @@
             <!-- Single source of truth so every input/readout lines up in a row. -->
             <sys:Double x:Key="InputHeight">42</sys:Double>
             <GridLength x:Key="FormPanelWidth">432</GridLength>
+            <GridLength x:Key="PageColumnGap">8</GridLength>
+            <Thickness x:Key="FormPageMargin">8,8,8,0</Thickness>
+            <Thickness x:Key="ActionBarPadding">8,6</Thickness>
+            <Thickness x:Key="PreviewSheetMargin">12</Thickness>
 
             <!-- Blue / white palette, shared with the dashboard so the two apps
                  look like one product. -->
@@ -544,8 +548,8 @@
             <Style x:Key="Card" TargetType="Border">
                 <Setter Property="Background" Value="{StaticResource CardBrush}" />
                 <Setter Property="CornerRadius" Value="10" />
-                <Setter Property="Padding" Value="18" />
-                <Setter Property="Margin" Value="0,0,0,14" />
+                <Setter Property="Padding" Value="12" />
+                <Setter Property="Margin" Value="0,0,0,8" />
                 <Setter Property="BorderBrush" Value="#E2E8F0" />
                 <Setter Property="BorderThickness" Value="1" />
                 <Setter Property="Effect">
@@ -559,7 +563,128 @@
                 <Setter Property="FontSize" Value="18" />
                 <Setter Property="FontWeight" Value="Bold" />
                 <Setter Property="Foreground" Value="{StaticResource BrandDarkBrush}" />
-                <Setter Property="Margin" Value="0,0,0,12" />
+                <Setter Property="Margin" Value="0,0,0,8" />
+            </Style>
+            <!-- The روانساز table's cells: the app's inputs, cut down to a row's height. -->
+            <Style x:Key="CellTextBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+                <Setter Property="MinHeight" Value="36" />
+                <Setter Property="Height" Value="36" />
+                <Setter Property="Margin" Value="0" />
+                <Setter Property="Padding" Value="4,0" />
+                <Setter Property="FontSize" Value="16" />
+                <Setter Property="FontWeight" Value="Bold" />
+                <Setter Property="TextAlignment" Value="Center" />
+                <Setter Property="BorderThickness" Value="1" />
+            </Style>
+            <Style x:Key="CellComboBox" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+                <Setter Property="MinHeight" Value="36" />
+                <Setter Property="Height" Value="36" />
+                <Setter Property="Margin" Value="0" />
+                <Setter Property="Padding" Value="6,0" />
+                <Setter Property="FontSize" Value="16" />
+                <Setter Property="BorderThickness" Value="1" />
+            </Style>
+
+            <!-- The tables the product cards are laid out in: a tinted strip of
+                 column headings over a row of inputs, sections split by a hairline. -->
+            <Style x:Key="TableHead" TargetType="Border">
+                <Setter Property="Background" Value="#F8FAFC" />
+                <Setter Property="Padding" Value="10,6" />
+            </Style>
+            <Style x:Key="TableRow" TargetType="Border">
+                <Setter Property="BorderBrush" Value="#E2E8F0" />
+                <Setter Property="BorderThickness" Value="0,1,0,0" />
+                <Setter Property="Padding" Value="10,4" />
+            </Style>
+            <!-- A line on the page: the whole row is the button that loads it back.
+                 Square, so the rows stack into one table; tinted on hover. -->
+            <Style x:Key="LineRow" TargetType="Button">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="Padding" Value="10,7,6,7" />
+                <Setter Property="Margin" Value="0" />
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Grid>
+                                <Border Background="{TemplateBinding Background}" />
+                                <Border x:Name="hover" Background="{StaticResource BrandLightBrush}" Opacity="0" />
+                                <ContentPresenter Margin="{TemplateBinding Padding}"
+                                                  HorizontalAlignment="Stretch" VerticalAlignment="Center" />
+                            </Grid>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="hover" Property="Opacity" Value="0.7" />
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="hover" Property="Opacity" Value="1" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- Takes a line off the page: a quiet bin that only turns red when the
+                 pointer is on it, so a row of them does not shout. -->
+            <Style x:Key="RowDeleteButton" TargetType="Button">
+                <Setter Property="Content" Value="&#xE74D;" />
+                <Setter Property="FontFamily" Value="Segoe MDL2 Assets" />
+                <Setter Property="FontSize" Value="14" />
+                <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+                <Setter Property="Width" Value="32" />
+                <Setter Property="Height" Value="32" />
+                <Setter Property="Margin" Value="0,0,8,0" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <!-- The glyph's font is set on the TextBlock itself: the app's
+                                 implicit TextBlock style would otherwise put it back to
+                                 the Persian face, which has no such glyph. -->
+                            <Border x:Name="bd" Background="Transparent" CornerRadius="6">
+                                <TextBlock Text="{TemplateBinding Content}" FontFamily="{TemplateBinding FontFamily}"
+                                           FontSize="{TemplateBinding FontSize}"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="bd" Property="Background" Value="#FEE2E2" />
+                                    <Setter Property="Foreground" Value="{StaticResource ErrorBrush}" />
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="bd" Property="Background" Value="#FECACA" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- The line count on a category tab: a small pill that reads on both
+                 the white tab and the blue one that is chosen. Hidden until the page
+                 has a line. -->
+            <Style x:Key="TabBadge" TargetType="Border">
+                <Setter Property="Background" Value="{StaticResource BrandTintBrush}" />
+                <Setter Property="CornerRadius" Value="8" />
+                <Setter Property="Padding" Value="6,0" />
+                <Setter Property="Margin" Value="7,0,0,0" />
+                <Setter Property="MinWidth" Value="18" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="Visibility" Value="Collapsed" />
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsChecked, RelativeSource={RelativeSource AncestorType=RadioButton}}" Value="True">
+                        <Setter Property="Background" Value="#40FFFFFF" />
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+
+            <Style x:Key="TableHeading" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                <Setter Property="FontSize" Value="15" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
             </Style>
         </ResourceDictionary>
     </Application.Resources>

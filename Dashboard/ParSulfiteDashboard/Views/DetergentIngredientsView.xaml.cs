@@ -226,7 +226,7 @@ public partial class DetergentIngredientsView : UserControl
         foreach (var sheet in sheets)
         {
             var preview = DetergentRecipePreview.Create(_catalog, sheet, ShowHiddenRows.IsChecked == true);
-            if (RecipePreviewHost.Children.Count > 0) preview.Margin = new Thickness(0, 12, 0, 0);
+            if (RecipePreviewHost.Children.Count > 0) preview.Margin = new Thickness(0, 8, 0, 0);
             RecipePreviewHost.Children.Add(preview);
         }
 
@@ -245,11 +245,12 @@ public partial class DetergentIngredientsView : UserControl
         ResultsRow.Height = new GridLength(compact ? 2 : 1, GridUnitType.Star);
         ResultsRow.MinHeight = 132;
         DetailsRow.Height = compact ? new GridLength(3, GridUnitType.Star) : new GridLength(0);
-        FiltersCard.Margin = compact ? new Thickness(0, 0, 0, 8) : new Thickness(0, 0, 12, 8);
-        var sidebarGap = compact ? new Thickness(0, 8, 0, 0) : new Thickness(0, 8, 12, 0);
-        ResultsCard.Margin = compact ? new Thickness(0) : new Thickness(0, 0, 12, 0);
+        var columnGap = compact ? 0 : 8;
+        FiltersCard.Margin = new Thickness(0, 0, columnGap, 6);
+        var sidebarGap = new Thickness(0, 6, columnGap, 0);
+        ResultsCard.Margin = new Thickness(0, 0, columnGap, 0);
         SelectedCard.Margin = OutputActions.Margin = sidebarGap;
-        RecipeCard.Margin = compact ? new Thickness(0, 8, 0, 0) : new Thickness(0);
+        RecipeCard.Margin = compact ? new Thickness(0, 6, 0, 0) : new Thickness(0);
         Grid.SetColumn(RecipeCard, compact ? 0 : 1);
         Grid.SetRow(RecipeCard, compact ? 4 : 0);
         Grid.SetRowSpan(RecipeCard, compact ? 1 : 4);

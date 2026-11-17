@@ -4,17 +4,23 @@
              Width="793.70" Height="559.37" Background="White" FlowDirection="LeftToRight">
     <UserControl.Resources>
         <FontFamily x:Key="RequestFormFont">pack://application:,,,/ParSulfiteDashboard;component/Assets/Fonts/#B Zar</FontFamily>
+        <!-- WAH-FO-08 workbook sizes are in points. -->
         <Style x:Key="RequestText" TargetType="TextBlock">
             <Setter Property="FontFamily" Value="{StaticResource RequestFormFont}" />
             <Setter Property="Foreground" Value="Black" />
-            <Setter Property="FontSize" Value="15" />
+            <Setter Property="FontSize" Value="11pt" />
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="TextAlignment" Value="Center" />
             <Setter Property="TextWrapping" Value="Wrap" />
             <Setter Property="FlowDirection" Value="RightToLeft" />
         </Style>
+        <Style x:Key="RequestLatinText" TargetType="TextBlock" BasedOn="{StaticResource RequestText}">
+            <Setter Property="FontFamily" Value="Cambria" />
+            <Setter Property="FlowDirection" Value="LeftToRight" />
+        </Style>
+        <!-- Leave the cell and header insets in place beneath the rule overlay. -->
         <Style x:Key="RequestCell" TargetType="Border">
-            <Setter Property="BorderBrush" Value="Black" />
+            <Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0,0,1,1" />
             <Setter Property="Padding" Value="3,0" />
         </Style>
@@ -22,52 +28,58 @@
     <!-- WAH-FO-08: the supplied workbook's five-row request, not a delivery voucher. -->
     <Grid Margin="24">
         <Grid.RowDefinitions><RowDefinition /><RowDefinition Height="34" /></Grid.RowDefinitions>
-        <Border BorderBrush="Black" BorderThickness="1.2">
+        <Border x:Name="RequestFrame" BorderBrush="Transparent" BorderThickness="1.2" SizeChanged="RequestFrame_SizeChanged">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="68" /><RowDefinition Height="28" /><RowDefinition Height="42" />
                     <RowDefinition Height="44" /><RowDefinition Height="30" /><RowDefinition Height="170" /><RowDefinition />
                 </Grid.RowDefinitions>
-                <Border BorderBrush="Black" BorderThickness="0,0,0,1.6">
-                    <Grid>
+                <Border x:Name="RequestHeader" BorderBrush="Transparent" BorderThickness="0,0,0,1.6">
+                    <Grid x:Name="RequestHeaderColumns">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="170" /><ColumnDefinition /><ColumnDefinition Width="185" /></Grid.ColumnDefinitions>
-                        <Border BorderBrush="Black" BorderThickness="0,0,1,0">
+                        <Border BorderBrush="Transparent" BorderThickness="0,0,1,0">
                             <Image Source="/ParSulfiteDashboard;component/Assets/report-logo.jpeg" Margin="18,10" Stretch="Uniform" />
                         </Border>
                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                            <TextBlock Text="شرکت شیمیایی پارس سولفیت (سهامی خاص)" Style="{StaticResource RequestText}" FontSize="17" />
-                            <TextBlock Text="فرم درخواست مواد اولیه از انبار" Style="{StaticResource RequestText}" FontSize="18" FontWeight="Bold" Margin="0,4,0,0" />
+                            <TextBlock Style="{StaticResource RequestText}">
+                                <Run Text="شرکت شیمیایی پارس سولفیت" FontWeight="Bold" /><Run Text="&#x20;(سهامی خاص)" />
+                            </TextBlock>
+                            <TextBlock Text="فرم درخواست مواد اولیه از انبار" Style="{StaticResource RequestText}" FontSize="12pt" FontWeight="Bold" Margin="0,4,0,0" />
                         </StackPanel>
                         <Grid Grid.Column="2" Margin="7,3" FlowDirection="RightToLeft">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="42" /><ColumnDefinition /></Grid.ColumnDefinitions>
                             <Grid.RowDefinitions><RowDefinition /><RowDefinition /></Grid.RowDefinitions>
-                            <TextBlock Text="شماره" Style="{StaticResource RequestText}" FontSize="13" />
+                            <TextBlock Text="شماره" Style="{StaticResource RequestText}" FontSize="10pt" />
                             <Border Grid.Column="1" BorderBrush="Black" BorderThickness="1" CornerRadius="5" Margin="2">
-                                <TextBlock x:Name="RequestNumberText" Style="{StaticResource RequestText}" FontWeight="Bold" />
+                                <TextBlock x:Name="RequestNumberText" Style="{StaticResource RequestText}" FontSize="14pt" />
                             </Border>
-                            <TextBlock Grid.Row="1" Text="تاریخ" Style="{StaticResource RequestText}" FontSize="13" />
+                            <TextBlock Grid.Row="1" Text="تاریخ" Style="{StaticResource RequestText}" FontSize="10pt" />
                             <Border Grid.Row="1" Grid.Column="1" BorderBrush="Black" BorderThickness="1" CornerRadius="5" Margin="2">
                                 <TextBlock x:Name="RequestDateText" Style="{StaticResource RequestText}" FontWeight="Bold" FlowDirection="LeftToRight" />
                             </Border>
                         </Grid>
                     </Grid>
                 </Border>
-                <TextBlock Grid.Row="1" Text="سرپرست محترم انبار مواد اولیه" Style="{StaticResource RequestText}" FontWeight="Bold" HorizontalAlignment="Right" Margin="12,0" />
-                <TextBlock x:Name="RequestInstructionText" Grid.Row="2" Style="{StaticResource RequestText}" FontSize="14" Margin="10,0" HorizontalAlignment="Right" />
+                <TextBlock Grid.Row="1" Text="سرپرست محترم انبار مواد اولیه" Style="{StaticResource RequestText}" FontSize="12pt" FontWeight="Bold" HorizontalAlignment="Right" Margin="12,0" />
+                <TextBlock x:Name="RequestInstructionText" Grid.Row="2" Style="{StaticResource RequestText}" Margin="10,0" HorizontalAlignment="Right" />
                 <Grid Grid.Row="3" FlowDirection="RightToLeft">
                     <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition /></Grid.ColumnDefinitions>
-                    <TextBlock x:Name="ProductionSupervisorText" Style="{StaticResource RequestText}" FontWeight="Bold" />
-                    <TextBlock x:Name="ApprovedByText" Grid.Column="1" Style="{StaticResource RequestText}" FontWeight="Bold" />
+                    <TextBlock Style="{StaticResource RequestText}">
+                        <Run Text="سرپرست تولید:&#x20;" FontWeight="Bold" /><Run x:Name="ProductionSupervisorName" />
+                    </TextBlock>
+                    <TextBlock Grid.Column="1" Style="{StaticResource RequestText}">
+                        <Run Text="تائید کننده:&#x20;" FontWeight="Bold" /><Run x:Name="ApprovedByName" />
+                    </TextBlock>
                 </Grid>
-                <Grid Grid.Row="4">
+                <Grid x:Name="RequestColumnHeadings" Grid.Row="4">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="170" /><ColumnDefinition Width="46" /><ColumnDefinition Width="86" />
                         <ColumnDefinition Width="94" /><ColumnDefinition /><ColumnDefinition Width="42" />
                     </Grid.ColumnDefinitions>
-                    <Border Style="{StaticResource RequestCell}" BorderThickness="0,1.6,1,1.6"><TextBlock Text="Lab.No" Style="{StaticResource RequestText}" FontFamily="Segoe UI,Tahoma,Arial" FlowDirection="LeftToRight" /></Border>
+                    <Border Style="{StaticResource RequestCell}" BorderThickness="0,1.6,1,1.6"><TextBlock Text="Lab.No" Style="{StaticResource RequestLatinText}" FontSize="12pt" /></Border>
                     <Border Grid.Column="1" Style="{StaticResource RequestCell}" BorderThickness="0,1.6,1,1.6"><TextBlock Text="تعداد" Style="{StaticResource RequestText}" /></Border>
-                    <Border Grid.Column="2" Style="{StaticResource RequestCell}" BorderThickness="0,1.6,1,1.6"><TextBlock Text="نوع بسته بندی" Style="{StaticResource RequestText}" FontSize="14" /></Border>
-                    <Border Grid.Column="3" Style="{StaticResource RequestCell}" BorderThickness="0,1.6,1,1.6"><TextBlock Text="وزن به کیلوگرم" Style="{StaticResource RequestText}" FontSize="14" /></Border>
+                    <Border Grid.Column="2" Style="{StaticResource RequestCell}" BorderThickness="0,1.6,1,1.6"><TextBlock Text="نوع بسته بندی" Style="{StaticResource RequestText}" FontSize="12pt" /></Border>
+                    <Border Grid.Column="3" Style="{StaticResource RequestCell}" BorderThickness="0,1.6,1,1.6"><TextBlock Text="وزن به کیلوگرم" Style="{StaticResource RequestText}" /></Border>
                     <Border Grid.Column="4" Style="{StaticResource RequestCell}" BorderThickness="0,1.6,1,1.6"><TextBlock Text="شرح کالا/ مواد" Style="{StaticResource RequestText}" /></Border>
                     <Border Grid.Column="5" Style="{StaticResource RequestCell}" BorderThickness="0,1.6,0,1.6"><TextBlock Text="ردیف" Style="{StaticResource RequestText}" /></Border>
                 </Grid>
@@ -80,15 +92,23 @@
                                     <ColumnDefinition Width="94" /><ColumnDefinition /><ColumnDefinition Width="42" />
                                 </Grid.ColumnDefinitions>
                                 <Border Style="{StaticResource RequestCell}"><TextBlock Text="{Binding LabNo}" Style="{StaticResource RequestText}" /></Border>
-                                <Border Grid.Column="1" Style="{StaticResource RequestCell}"><TextBlock Text="{Binding QuantityText}" Style="{StaticResource RequestText}" /></Border>
-                                <Border Grid.Column="2" Style="{StaticResource RequestCell}"><TextBlock Text="{Binding Packaging}" Style="{StaticResource RequestText}" FontSize="14" /></Border>
-                                <Border Grid.Column="3" Style="{StaticResource RequestCell}"><TextBlock Text="{Binding WeightText}" Style="{StaticResource RequestText}" FontSize="19" /></Border>
+                                <Border Grid.Column="1" Style="{StaticResource RequestCell}"><TextBlock Text="{Binding QuantityText}" Style="{StaticResource RequestText}" FontWeight="Bold" /></Border>
+                                <Border Grid.Column="2" Style="{StaticResource RequestCell}"><TextBlock Text="{Binding Packaging}" Style="{StaticResource RequestText}" /></Border>
+                                <Border Grid.Column="3" Style="{StaticResource RequestCell}">
+                                    <Viewbox StretchDirection="DownOnly">
+                                        <TextBlock Text="{Binding WeightText}" Style="{StaticResource RequestText}" FontSize="20pt"
+                                                   TextWrapping="NoWrap" LineHeight="24pt" LineStackingStrategy="BlockLineHeight" />
+                                    </Viewbox>
+                                </Border>
                                 <Border Grid.Column="4" Style="{StaticResource RequestCell}">
                                     <Grid>
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="85" /><ColumnDefinition Width="80" /><ColumnDefinition /></Grid.ColumnDefinitions>
-                                        <TextBlock Text="{Binding MaterialCode}" Style="{StaticResource RequestText}" FontFamily="Segoe UI,Tahoma,Arial" FontSize="12" FlowDirection="LeftToRight" />
-                                        <TextBlock Grid.Column="1" Text="{Binding Specification}" Style="{StaticResource RequestText}" FontFamily="Segoe UI,Tahoma,Arial" FontSize="11" FlowDirection="LeftToRight" />
-                                        <TextBlock Grid.Column="2" Text="{Binding MaterialName}" Style="{StaticResource RequestText}" FontSize="14" FontWeight="Bold" />
+                                        <Viewbox StretchDirection="DownOnly">
+                                            <TextBlock Text="{Binding MaterialCode}" Style="{StaticResource RequestLatinText}" FontWeight="Bold" TextWrapping="NoWrap" />
+                                        </Viewbox>
+                                        <TextBlock Grid.Column="1" Text="{Binding Specification}" Style="{StaticResource RequestLatinText}" FontSize="8pt" />
+                                        <TextBlock Grid.Column="2" Text="{Binding MaterialName}" Style="{StaticResource RequestText}" FontWeight="Bold"
+                                                   LineHeight="12pt" LineStackingStrategy="BlockLineHeight" />
                                     </Grid>
                                 </Border>
                                 <Border Grid.Column="5" Style="{StaticResource RequestCell}" BorderThickness="0,0,0,1"><TextBlock Text="{Binding Order}" Style="{StaticResource RequestText}" /></Border>
@@ -97,21 +117,32 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
                 <UniformGrid Grid.Row="6" Columns="4">
-                    <TextBlock x:Name="LabOfficerText" Style="{StaticResource RequestText}" FontSize="14" VerticalAlignment="Top" Margin="2,7" />
-                    <TextBlock x:Name="WarehouseSupervisorText" Style="{StaticResource RequestText}" FontSize="14" VerticalAlignment="Top" Margin="2,7" />
-                    <TextBlock x:Name="ReceivedByText" Style="{StaticResource RequestText}" FontSize="14" VerticalAlignment="Top" Margin="2,7" />
-                    <TextBlock x:Name="DeliveredByText" Style="{StaticResource RequestText}" FontSize="14" VerticalAlignment="Top" Margin="2,7" />
+                    <TextBlock Style="{StaticResource RequestText}" VerticalAlignment="Top" Margin="2,7">
+                        <Run Text="مسئول آزمایشگاه" FontWeight="Bold" /><LineBreak /><Run x:Name="LabOfficerName" />
+                    </TextBlock>
+                    <TextBlock Style="{StaticResource RequestText}" VerticalAlignment="Top" Margin="2,7">
+                        <Run Text="سرپرست انبار مواد اولیه" FontWeight="Bold" /><LineBreak /><Run x:Name="WarehouseSupervisorName" />
+                    </TextBlock>
+                    <TextBlock Style="{StaticResource RequestText}" VerticalAlignment="Top" Margin="2,7">
+                        <Run Text="تحویل گیرنده" FontWeight="Bold" /><LineBreak /><Run x:Name="ReceivedByName" />
+                    </TextBlock>
+                    <TextBlock Style="{StaticResource RequestText}" VerticalAlignment="Top" Margin="2,7">
+                        <Run Text="تحویل دهنده" FontWeight="Bold" FontSize="12pt" /><LineBreak /><Run x:Name="DeliveredByName" />
+                    </TextBlock>
                 </UniformGrid>
             </Grid>
         </Border>
+        <Canvas IsHitTestVisible="False">
+            <Path x:Name="FormRules" Stroke="Black" Stretch="None" />
+        </Canvas>
         <Grid Grid.Row="1">
             <Grid.RowDefinitions><RowDefinition /><RowDefinition /></Grid.RowDefinitions>
-            <TextBlock Text="سفید(تولید) - صورتی (آزمایشگاه) - زرد (انبار)" Style="{StaticResource RequestText}" FontSize="10" TextAlignment="Right" />
+            <TextBlock Text="سفید(تولید) - صورتی (آزمایشگاه) - زرد (انبار)" Style="{StaticResource RequestText}" FontSize="8pt" TextAlignment="Right" />
             <Grid Grid.Row="1">
                 <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition /><ColumnDefinition /></Grid.ColumnDefinitions>
-                <TextBlock Text="کد: WAH-FO-08" Style="{StaticResource RequestText}" FontSize="11" TextAlignment="Left" />
-                <TextBlock Grid.Column="1" Text="تاریخ بازنگری: ۱۳۹۶/۱۰/۰۱" Style="{StaticResource RequestText}" FontSize="11" />
-                <TextBlock Grid.Column="2" Text="شماره بازنگری: ۲" Style="{StaticResource RequestText}" FontSize="11" TextAlignment="Right" />
+                <TextBlock Text="کد: WAH-FO-08" Style="{StaticResource RequestText}" TextAlignment="Left" />
+                <TextBlock Grid.Column="1" Text="تاریخ بازنگری: ۱۳۹۶/۱۰/۰۱" Style="{StaticResource RequestText}" />
+                <TextBlock Grid.Column="2" Text="شماره بازنگری: ۲" Style="{StaticResource RequestText}" TextAlignment="Right" />
             </Grid>
         </Grid>
     </Grid>

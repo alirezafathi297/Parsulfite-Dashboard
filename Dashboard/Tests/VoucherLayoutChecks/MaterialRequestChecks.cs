@@ -1,21 +1,28 @@
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Media;
 using ParSulfiteDashboard.Controls;
 using ParSulfiteDashboard.Models;
 using ParSulfiteDashboard.Services;
+using ParSulfiteDashboard.Utils;
 using ParSulfiteDashboard.Views;
 
 internal static class MaterialRequestChecks
 {
-    public static FrameworkElement Run()
+    public static (FrameworkElement View, MaterialRequest Request) Run()
     {
-        var view = new MaterialRequestView();
+        var store = DeliveryTestData.Store(new DeliveryReport
+        {
+            Category = ProductCategory.Ravansaz, ReportDate = DateTime.Today, Number = 82,
+        });
+        var view = new MaterialRequestView(store);
         var preview = (MaterialRequestPage)view.FindName("RequestPreview");
         Require(Request(view).Category == ProductCategory.Ravansaz && Request(view).Lines.Count == 0
+            && Request(view).Number == "۸۲" && Request(view).DateText == PersianDate.Format(DateTime.Today)
             && ((ItemsControl)preview.FindName("RequestRows")).Items.Count == 5,
-            "A new material-request form must start with the workbook's five rows.");
+            "A new material request must show today's report number and the workbook's five rows.");
         Box(view, "RequestNumberBox").Text = "۱۲۳";
         Box(view, "ReceivedByBox").Text = "واحد تولید";
         Box(view, "ProductionSupervisorBox").Text = "سرپرست نمونه";
@@ -34,9 +41,9 @@ internal static class MaterialRequestChecks
             && request.Lines.Single().LabNo == "۸۵" && request.Lines.Single().Specification == "R:2 P:38"
             && request.Lines.Single().Packaging == "جامبو فله ای"
             && ((TextBlock)preview.FindName("RequestNumberText")).Text == "۱۲۳"
-            && ((TextBlock)preview.FindName("ReceivedByText")).Text.Contains("واحد تولید")
-            && ((TextBlock)preview.FindName("ProductionSupervisorText")).Text.Contains("سرپرست نمونه")
-            && ((TextBlock)preview.FindName("ApprovedByText")).Text.Contains("تأیید نمونه")
+            && ((Run)preview.FindName("ReceivedByName")).Text == "واحد تولید"
+            && ((Run)preview.FindName("ProductionSupervisorName")).Text == "سرپرست نمونه"
+            && ((Run)preview.FindName("ApprovedByName")).Text == "تأیید نمونه"
             && ((TextBlock)preview.FindName("RequestInstructionText")).Text.Contains("۱۴۰۵/۰۸/۱۵")
             && ((TextBlock)preview.FindName("RequestInstructionText")).Text.Contains("۱۴:۳۰"),
             "All workbook fields, decimal weight, package count, packaging, specification, Lab.No and deadlines must reach the live preview.");
@@ -51,7 +58,7 @@ internal static class MaterialRequestChecks
         Require(Request(view).Lines.Single().WeightKg == 20,
             "Editing or clicking an already edited row must not duplicate it or discard unfinished changes.");
         Tab(view, "RequestShooyandeTab");
-        Require(Request(view).Lines.Count == 0 && Box(view, "RequestNumberBox").Text.Length == 0,
+        Require(Request(view).Lines.Count == 0 && Box(view, "RequestNumberBox").Text == "۸۲",
             "The detergent request must have a separate empty draft and header.");
         Box(view, "MaterialNameBox").Text = "ماده شوینده نمونه";
         Box(view, "MaterialWeightBox").Text = "٣٫٥";
@@ -118,24 +125,41 @@ internal static class MaterialRequestChecks
         Require(Math.Abs(scale.ScaleX - 1.4) < 0.001, "The preview minus button must decrease zoom.");
         Box(view, "ZoomLevelBox").Text = "۱۰۰";
 
-        Box(view, "RequiredDateBox").Text = "۱۴۰۵/۱۳/۳۲";
+        var picker = (PersianDatePicker)view.FindName("RequestDatePicker");
+        var year = (ComboBox)picker.FindName("YearBox");
+        var month = (ComboBox)picker.FindName("MonthBox");
+        var day = (ComboBox)picker.FindName("DayBox");
+        year.SelectedItem = year.Items.Cast<object>().Single(option => option.ToString() == "۱۴۴۹");
+        month.SelectedIndex = 11;
+        day.SelectedIndex = 29;
+        Require(day.Items.Count == 30 && Request(view).DateText == "۱۴۴۹/۱۲/۳۰" && Request(view).Number == "۸۳",
+            "Selecting leap day must update the request date and suggest the next report number.");
+        year.SelectedItem = year.Items.Cast<object>().Single(option => option.ToString() == "۱۴۵۰");
+        Require(day.Items.Count == 29 && Request(view).DateText == "۱۴۵۰/۱۲/۲۹",
+            "The picker must include 1450 and clamp Esfand 30 when switching to a common year.");
+        Tab(view, "RequestMetabisulfiteTab");
+        Tab(view, "RequestRavansazTab");
+        Require(Request(view).DateText == "۱۴۵۰/۱۲/۲۹" && Request(view).Number == "۸۳",
+            "Category switching must restore the date and number together.");
+
+        Box(view, "RequiredDateBox").Text = "۱۴۵۰/۱۲/۳۰";
         Click(view, "PrintRequestButton");
         Require(((TextBlock)view.FindName("RequestValidationMessage")).Text.Contains("تاریخ تحویل"),
             "An invalid requested delivery date must be rejected before opening a print dialog.");
-        Box(view, "RequiredDateBox").Text = "۱۴۰۵/۰۸/۱۵";
+        Box(view, "RequiredDateBox").Text = "۱۴۴۹/۱۲/۳۰";
         Box(view, "RequiredTimeBox").Text = "۲۵:۹۰";
         Click(view, "PrintRequestButton");
         Require(((TextBlock)view.FindName("RequestValidationMessage")).Text.Contains("ساعت تحویل"),
             "An invalid requested delivery time must be rejected before opening a print dialog.");
         Box(view, "RequiredTimeBox").Text = "۱۴:۳۰";
 
-        var sheet = new MaterialRequestPage();
-        sheet.Apply(Request(view));
+        var printRequest = Request(view);
+        var sheet = MaterialRequestPage.CreateForPrint(printRequest);
         var paper = new Size(793.70, 559.37);
         var document = DeliveryVoucherPrintLayout.CreateDocument(sheet, paper, new Rect(14, 14, 765, 530));
         Require(document.Pages.Count == 1 && document.DocumentPaginator.GetPage(0).Size == paper,
             "A material request must produce one landscape A5 document without sending a physical print job.");
-        return view;
+        return (view, printRequest);
     }
 
     private static TextBox Box(MaterialRequestView view, string name) => (TextBox)view.FindName(name);

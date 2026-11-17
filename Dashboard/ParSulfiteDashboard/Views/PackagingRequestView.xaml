@@ -1,0 +1,263 @@
+<UserControl x:Class="ParSulfiteDashboard.Views.PackagingRequestView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:ParSulfiteDashboard.Controls"
+             FlowDirection="LeftToRight">
+    <UserControl.Resources>
+        <Style x:Key="SignatureOption" TargetType="ContentControl">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="ContentTemplate">
+                <Setter.Value>
+                    <DataTemplate>
+                        <StackPanel>
+                            <TextBlock Text="{Binding Role}" FontSize="13" TextWrapping="Wrap" Margin="0,0,0,6"
+                                       Foreground="{StaticResource TextSecondaryBrush}" />
+                            <Border BorderBrush="{StaticResource BorderBrushColor}" BorderThickness="1.5"
+                                    CornerRadius="8" Background="#FAFBFC" Height="64">
+                                <Grid>
+                                    <Image Source="{Binding IncludedInk}" Stretch="Uniform" Margin="6" FlowDirection="LeftToRight" />
+                                    <TextBlock x:Name="EmptySignature" Text="بدون امضا" FontSize="14"
+                                               Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Center"
+                                               VerticalAlignment="Center" Visibility="Collapsed" />
+                                </Grid>
+                            </Border>
+                            <Button x:Name="SignatureToggle" Content="حذف امضا" Style="{StaticResource SecondaryButton}"
+                                    Margin="0,6,0,0" Padding="8,5" FontSize="15" FontWeight="Bold" Click="ToggleSignature_Click">
+                                <AutomationProperties.Name>
+                                    <MultiBinding StringFormat="{}{0}، {1}">
+                                        <Binding Path="Content" RelativeSource="{RelativeSource Self}" />
+                                        <Binding Path="Role" />
+                                    </MultiBinding>
+                                </AutomationProperties.Name>
+                            </Button>
+                        </StackPanel>
+                        <DataTemplate.Triggers>
+                            <DataTrigger Binding="{Binding IncludedInk}" Value="{x:Null}">
+                                <Setter TargetName="EmptySignature" Property="Visibility" Value="Visible" />
+                                <Setter TargetName="SignatureToggle" Property="Content" Value="افزودن امضا" />
+                            </DataTrigger>
+                        </DataTemplate.Triggers>
+                    </DataTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="CompactLabel" TargetType="Label" BasedOn="{StaticResource {x:Type Label}}">
+            <Setter Property="FontSize" Value="14" />
+        </Style>
+        <Style x:Key="SupplyListItem" TargetType="ListBoxItem">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Frame" Margin="2" Padding="4" CornerRadius="6" Background="Transparent"
+                                BorderBrush="Transparent" BorderThickness="1.5">
+                            <ContentPresenter HorizontalAlignment="Stretch" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Frame" Property="Background" Value="{StaticResource BrandLightBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Frame" Property="Background" Value="{StaticResource BrandTintBrush}" />
+                                <Setter TargetName="Frame" Property="BorderBrush" Value="{StaticResource BrandBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+    <DockPanel>
+        <Border DockPanel.Dock="Bottom" Background="{StaticResource CardBrush}" BorderBrush="#E2E8F0" BorderThickness="0,1,0,0" Padding="{StaticResource ActionBarPadding}">
+            <Grid FlowDirection="RightToLeft">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="{StaticResource FormPanelWidth}" /><ColumnDefinition Width="{StaticResource PageColumnGap}" /><ColumnDefinition Width="*" MinWidth="240" />
+                </Grid.ColumnDefinitions>
+                <DockPanel>
+                    <Button x:Name="PrintRequestButton" DockPanel.Dock="Left" Content="چاپ" FontSize="15" FontWeight="Bold"
+                            Padding="24,11" Margin="0" ToolTip="چاپ درخواست روی کاغذ A5 (افقی)" Click="PrintRequest_Click" />
+                    <TextBlock x:Name="ValidationMessage" Margin="12,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap"
+                               Foreground="{StaticResource ErrorBrush}" AutomationProperties.LiveSetting="Polite" />
+                </DockPanel>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Border Style="{StaticResource SegmentTrack}" ClipToBounds="True">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Content="−" Style="{StaticResource PillButton}" Click="ZoomOut_Click" ToolTip="کوچک‌نمایی" />
+                            <Border Width="1" Background="{StaticResource BorderBrushColor}" Margin="0,7" />
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0">
+                                <TextBlock Text="%" FontSize="13" VerticalAlignment="Center" Margin="0,0,2,0" Foreground="{StaticResource TextSecondaryBrush}" />
+                                <TextBox x:Name="ZoomLevelBox" Width="34" MinHeight="0" FontSize="14" FontWeight="Bold" Padding="0" Margin="0"
+                                         BorderThickness="0" Background="Transparent" MaxLength="3" TextAlignment="Right" VerticalContentAlignment="Center"
+                                         FlowDirection="LeftToRight" AutomationProperties.Name="درصد بزرگ‌نمایی"
+                                         TextChanged="ZoomLevelBox_TextChanged" LostFocus="ZoomLevelBox_LostFocus" />
+                            </StackPanel>
+                            <Border Width="1" Background="{StaticResource BorderBrushColor}" Margin="0,7" />
+                            <Button Content="+" Style="{StaticResource PillButton}" Click="ZoomIn_Click" ToolTip="بزرگ‌نمایی" />
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Text="پیش‌نمایش چاپ A5" VerticalAlignment="Center" Margin="14,0,0,0"
+                               FontSize="14" Foreground="{StaticResource TextSecondaryBrush}" />
+                </StackPanel>
+            </Grid>
+        </Border>
+        <Grid Margin="{StaticResource FormPageMargin}" FlowDirection="RightToLeft">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="{StaticResource FormPanelWidth}" /><ColumnDefinition Width="{StaticResource PageColumnGap}" /><ColumnDefinition Width="*" MinWidth="240" />
+            </Grid.ColumnDefinitions>
+            <ScrollViewer FlowDirection="LeftToRight" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel FlowDirection="RightToLeft">
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="مشخصات درخواست" Style="{StaticResource SectionTitle}" Margin="0,0,0,6" />
+                            <Label Content="تاریخ" />
+                            <controls:PersianDatePicker x:Name="RequestDatePicker" Margin="0,0,0,14"
+                                                        KeyboardNavigation.TabNavigation="Local" DateChanged="RequestDate_Changed" />
+                            <Label Content="شماره" Target="{Binding ElementName=RequestNumberBox}" />
+                            <TextBox x:Name="RequestNumberBox" Margin="0" MaxLength="12" TextChanged="Header_Changed" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="کالا و مقدار" Style="{StaticResource SectionTitle}" Margin="0,0,0,4" />
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="8" /><ColumnDefinition Width="150" /></Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <Label Content="جستجوی نام یا کد" Style="{StaticResource CompactLabel}" Target="{Binding ElementName=SupplySearchBox}" />
+                                    <TextBox x:Name="SupplySearchBox" Style="{StaticResource CellTextBox}" TextAlignment="Right"
+                                             FontWeight="Normal" TextChanged="SupplySearch_Changed" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <Label Content="دسته" Style="{StaticResource CompactLabel}" Target="{Binding ElementName=CategoryFilter}" />
+                                    <ComboBox x:Name="CategoryFilter" Style="{StaticResource CellComboBox}" DisplayMemberPath="Label"
+                                              SelectedValuePath="Group"
+                                              SelectionChanged="CategoryFilter_Changed" />
+                                </StackPanel>
+                            </Grid>
+                            <Grid Height="222">
+                                <ListBox x:Name="SupplyList" ItemContainerStyle="{StaticResource SupplyListItem}"
+                                         BorderBrush="{StaticResource BorderBrushColor}" BorderThickness="1"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                         AutomationProperties.Name="فهرست ملزومات" SelectionChanged="SupplyList_SelectionChanged">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel>
+                                                <Border Background="{Binding DescriptionFill}" CornerRadius="3" Padding="5,1">
+                                                    <controls:PackagingItemText Description="{Binding Name}" TextWrapping="Wrap" FontSize="15"
+                                                                                Style="{StaticResource {x:Type TextBlock}}" />
+                                                </Border>
+                                                <DockPanel Margin="5,2,5,0">
+                                                    <TextBlock Text="{Binding Category}" Foreground="{Binding CategoryForeground}" FontSize="13" />
+                                                    <TextBlock Text="{Binding Code}" HorizontalAlignment="Right" FlowDirection="LeftToRight"
+                                                               FontFamily="Segoe UI,Tahoma,Arial" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
+                                                </DockPanel>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                                <TextBlock x:Name="EmptyResults" Text="کالایی با این فیلترها پیدا نشد." Visibility="Collapsed"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}"
+                                           AutomationProperties.LiveSetting="Polite" />
+                            </Grid>
+                            <Button x:Name="AddSupplyButton" Content="افزودن به درخواست" Margin="0,8,0,0"
+                                    IsEnabled="False" Click="AddSupply_Click" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,8">
+                                <TextBlock x:Name="LineCountText" DockPanel.Dock="Right" VerticalAlignment="Center"
+                                           Foreground="{StaticResource TextSecondaryBrush}" AutomationProperties.LiveSetting="Polite" />
+                                <TextBlock Text="ردیف‌های درخواست" Style="{StaticResource SectionTitle}" Margin="0" />
+                            </DockPanel>
+                            <TextBlock x:Name="EmptyRequestText" Text="کالا را از فهرست انتخاب و به درخواست اضافه کنید." TextWrapping="Wrap"
+                                       FontSize="15" Foreground="{StaticResource TextSecondaryBrush}" />
+                            <ItemsControl x:Name="LineEditors">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border BorderBrush="#E2E8F0" BorderThickness="0,1,0,0" Padding="0,8">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Item}" Value="{x:Null}">
+                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <StackPanel>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{Binding RowLabel}" Margin="6,0,8,0" VerticalAlignment="Center" FontWeight="Bold" />
+                                                    <Border Grid.Column="1" Background="{Binding Item.DescriptionFill}" CornerRadius="5" Padding="7,4">
+                                                        <controls:PackagingItemText Description="{Binding Item.Name}" TextWrapping="Wrap"
+                                                                                    FontSize="15" Style="{StaticResource {x:Type TextBlock}}" />
+                                                    </Border>
+                                                    <Button Grid.Column="2" Style="{StaticResource RowDeleteButton}" Tag="{Binding}"
+                                                            Click="ClearLine_Click" ToolTip="حذف ردیف" AutomationProperties.Name="حذف ردیف" />
+                                                </Grid>
+                                                <Grid Margin="0,3,0,0">
+                                                    <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="8" /><ColumnDefinition /><ColumnDefinition Width="8" /><ColumnDefinition /></Grid.ColumnDefinitions>
+                                                    <StackPanel>
+                                                        <Label Content="تعداد به عدد" Style="{StaticResource CompactLabel}" Target="{Binding ElementName=QuantityBox}" />
+                                                        <TextBox x:Name="QuantityBox" Style="{StaticResource CellTextBox}" MaxLength="12" FlowDirection="LeftToRight"
+                                                                 Text="{Binding Quantity, UpdateSourceTrigger=PropertyChanged}" />
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="2">
+                                                        <Label Content="تعداد بسته" Style="{StaticResource CompactLabel}" Target="{Binding ElementName=PackageCountBox}" />
+                                                        <TextBox x:Name="PackageCountBox" Style="{StaticResource CellTextBox}" MaxLength="12" FlowDirection="LeftToRight"
+                                                                 Text="{Binding PackageCount, UpdateSourceTrigger=PropertyChanged}" />
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="4">
+                                                        <Label Content="دسته" Style="{StaticResource CompactLabel}" Target="{Binding ElementName=LineCategoryBox}" />
+                                                        <TextBox x:Name="LineCategoryBox" Style="{StaticResource CellTextBox}" MaxLength="30"
+                                                                 Foreground="{Binding Item.CategoryForeground}"
+                                                                 Text="{Binding Category, UpdateSourceTrigger=PropertyChanged}" />
+                                                    </StackPanel>
+                                                </Grid>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="امضاها" Style="{StaticResource SectionTitle}" />
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition /><ColumnDefinition Width="10" /><ColumnDefinition />
+                                </Grid.ColumnDefinitions>
+                                <ContentControl x:Name="ProductionSupervisorSignature" Style="{StaticResource SignatureOption}" />
+                                <ContentControl x:Name="ApprovedBySignature" Grid.Column="2" Style="{StaticResource SignatureOption}" />
+                            </Grid>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition /><ColumnDefinition Width="10" /><ColumnDefinition />
+                                    <ColumnDefinition Width="10" /><ColumnDefinition />
+                                </Grid.ColumnDefinitions>
+                                <ContentControl x:Name="DeliveredBySignature" Style="{StaticResource SignatureOption}" />
+                                <ContentControl x:Name="ReceivedBySignature" Grid.Column="2" Style="{StaticResource SignatureOption}" />
+                                <ContentControl x:Name="WarehouseSupervisorSignature" Grid.Column="4" Style="{StaticResource SignatureOption}" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+            <Border Grid.Column="2" Background="#E2E8F0" CornerRadius="10" ClipToBounds="True">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+                    <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Grid.LayoutTransform><ScaleTransform x:Name="PreviewScale" /></Grid.LayoutTransform>
+                        <Border Margin="{StaticResource PreviewSheetMargin}">
+                            <Border.Effect><DropShadowEffect Color="#0F172A" BlurRadius="22" ShadowDepth="4" Opacity="0.25" /></Border.Effect>
+                            <controls:PackagingRequestPage x:Name="RequestPreview" />
+                        </Border>
+                    </Grid>
+                </ScrollViewer>
+            </Border>
+        </Grid>
+    </DockPanel>
+</UserControl>

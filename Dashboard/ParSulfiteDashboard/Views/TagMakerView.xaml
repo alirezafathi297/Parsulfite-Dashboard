@@ -38,11 +38,11 @@
                  vertically aligned; what a print or an export has to say goes to
                  the status island over the preview instead of into this bar. -->
             <Border DockPanel.Dock="Bottom" Background="{StaticResource CardBrush}"
-                    BorderBrush="#E2E8F0" BorderThickness="0,1,0,0" Padding="18,10">
+                    BorderBrush="#E2E8F0" BorderThickness="0,1,0,0" Padding="{StaticResource ActionBarPadding}">
                 <Grid FlowDirection="RightToLeft">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="{StaticResource FormPanelWidth}" />
-                        <ColumnDefinition Width="14" />
+                        <ColumnDefinition Width="{StaticResource PageColumnGap}" />
                         <ColumnDefinition Width="*" MinWidth="240" />
                         <!-- The history button's own column, at the far physical left
                              of the bar. Its own rather than shared with the preview
@@ -148,21 +148,22 @@
                 </Grid>
             </Border>
 
-            <Grid FlowDirection="RightToLeft" Margin="18,18,18,0">
+            <Grid FlowDirection="RightToLeft" Margin="{StaticResource FormPageMargin}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="{StaticResource FormPanelWidth}" />
-                    <ColumnDefinition Width="14" />
+                    <ColumnDefinition Width="{StaticResource PageColumnGap}" />
                     <ColumnDefinition Width="*" MinWidth="240" />
                 </Grid.ColumnDefinitions>
 
                 <!-- Fields -->
-                <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <ScrollViewer Grid.Column="0" FlowDirection="LeftToRight"
+                              VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <ScrollViewer.Resources>
                         <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
                             <Setter Property="FontSize" Value="16" />
                         </Style>
                     </ScrollViewer.Resources>
-                    <StackPanel>
+                    <StackPanel FlowDirection="RightToLeft">
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="نوع اتیکت" Style="{StaticResource SectionTitle}" />
@@ -469,7 +470,7 @@
                                 <Grid.LayoutTransform>
                                     <ScaleTransform x:Name="PreviewScale2" />
                                 </Grid.LayoutTransform>
-                                <Border Margin="22">
+                                <Border Margin="{StaticResource PreviewSheetMargin}">
                                     <Border.Effect>
                                         <DropShadowEffect Color="#0F172A" BlurRadius="22" ShadowDepth="4" Opacity="0.25" />
                                     </Border.Effect>

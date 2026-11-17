@@ -213,8 +213,7 @@
         <!-- The reference uses double rules for the outline and every divider.
              One vector layer is shared by preview and printing. -->
         <Canvas Grid.Row="0" Grid.RowSpan="10" Grid.Column="0" Grid.ColumnSpan="8" IsHitTestVisible="False">
-            <Path x:Name="FormRules" Canvas.Left="-1.6" Canvas.Top="-1.6"
-                  Stroke="Black" StrokeThickness="0.8" Stretch="None" IsHitTestVisible="False" />
+            <Path x:Name="FormRules" Stroke="Black" Stretch="None" IsHitTestVisible="False" />
         </Canvas>
 
         <!-- The signatures, over everything, like ink on the printed form: each

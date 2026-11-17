@@ -4,9 +4,9 @@
              xmlns:controls="clr-namespace:ParSulfiteDashboard.Controls" FlowDirection="LeftToRight">
     <DockPanel>
         <!-- Same sidebar, preview and action-bar alignment as daily delivery. -->
-        <Border DockPanel.Dock="Bottom" Background="{StaticResource CardBrush}" BorderBrush="#E2E8F0" BorderThickness="0,1,0,0" Padding="18,10">
+        <Border DockPanel.Dock="Bottom" Background="{StaticResource CardBrush}" BorderBrush="#E2E8F0" BorderThickness="0,1,0,0" Padding="{StaticResource ActionBarPadding}">
             <Grid FlowDirection="RightToLeft">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="{StaticResource FormPanelWidth}" /><ColumnDefinition Width="14" /><ColumnDefinition Width="*" MinWidth="240" /></Grid.ColumnDefinitions>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="{StaticResource FormPanelWidth}" /><ColumnDefinition Width="{StaticResource PageColumnGap}" /><ColumnDefinition Width="*" MinWidth="240" /></Grid.ColumnDefinitions>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <Button x:Name="PrintRequestButton" Content="چاپ" FontSize="15" FontWeight="Bold" Padding="24,11" Margin="0"
                             ToolTip="چاپ درخواست روی کاغذ A5 (افقی)" Click="PrintRequest_Click" />
@@ -33,25 +33,27 @@
                 </StackPanel>
             </Grid>
         </Border>
-        <Grid Margin="18,18,18,0" FlowDirection="RightToLeft">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="{StaticResource FormPanelWidth}" /><ColumnDefinition Width="14" /><ColumnDefinition Width="*" MinWidth="240" /></Grid.ColumnDefinitions>
-            <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <Grid Margin="{StaticResource FormPageMargin}" FlowDirection="RightToLeft">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="{StaticResource FormPanelWidth}" /><ColumnDefinition Width="{StaticResource PageColumnGap}" /><ColumnDefinition Width="*" MinWidth="240" /></Grid.ColumnDefinitions>
+            <ScrollViewer Grid.Column="0" FlowDirection="LeftToRight"
+                          VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <ScrollViewer.Resources>
                     <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
                         <Setter Property="FontSize" Value="16" />
                     </Style>
                 </ScrollViewer.Resources>
-                <StackPanel>
+                <StackPanel FlowDirection="RightToLeft">
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
                             <TextBlock Text="تاریخ و نوع محصول" Style="{StaticResource SectionTitle}" />
+                            <Label Content="تاریخ" />
+                            <controls:PersianDatePicker x:Name="RequestDatePicker" Margin="0,0,0,14"
+                                                        DateChanged="RequestDate_Changed" />
                             <Label Content="شماره" Target="{Binding ElementName=RequestNumberBox}" />
-                            <TextBox x:Name="RequestNumberBox" MaxLength="12" FontWeight="Bold" TextChanged="Field_Changed" />
-                            <Label Content="تاریخ" Target="{Binding ElementName=RequestDateBox}" />
-                            <TextBox x:Name="RequestDateBox" MaxLength="10" FontWeight="Bold" FlowDirection="LeftToRight" TextAlignment="Right"
-                                     TextChanged="Field_Changed" ToolTip="تاریخ شمسی، مانند ۱۴۰۵/۰۸/۱۴" />
+                            <TextBox x:Name="RequestNumberBox" MaxLength="12" FontWeight="Bold"
+                                     Foreground="{StaticResource BrandDarkBrush}" TextChanged="Field_Changed" />
                             <Label Content="نوع محصول" Target="{Binding ElementName=RequestCategoryBox}" />
-                            <ComboBox x:Name="RequestCategoryBox" SelectionChanged="Category_Changed">
+                            <ComboBox x:Name="RequestCategoryBox" Margin="0" SelectionChanged="Category_Changed">
                                 <ComboBoxItem Content="روانساز" Tag="Ravansaz" /><ComboBoxItem Content="شوینده" Tag="Shooyande" />
                                 <ComboBoxItem Content="متابی سولفیت" Tag="Metabisulfite" />
                             </ComboBox>
@@ -59,42 +61,71 @@
                     </Border>
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
-                            <TextBlock Text="کالا و مقدار" Style="{StaticResource SectionTitle}" />
-                            <Label Content="شرح کالا/ مواد" Target="{Binding ElementName=MaterialNameBox}" />
-                            <TextBox x:Name="MaterialNameBox" MaxLength="60" TextChanged="Field_Changed" />
-                            <Grid>
-                                <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="10" /><ColumnDefinition /></Grid.ColumnDefinitions>
+                            <TextBlock Text="کالا و مقدار" Style="{StaticResource SectionTitle}" Margin="0,0,0,8" />
+                            <Border BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" ClipToBounds="True">
                                 <StackPanel>
-                                    <Label Content="کد کالا" Target="{Binding ElementName=MaterialCodeBox}" />
-                                    <TextBox x:Name="MaterialCodeBox" MaxLength="18" FontFamily="Segoe UI,Tahoma,Arial" FlowDirection="LeftToRight"
-                                             CharacterCasing="Upper" TextChanged="Field_Changed" />
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition /></Grid.ColumnDefinitions>
+                                        <Border Style="{StaticResource TableHead}">
+                                            <TextBlock Text="شرح کالا/ مواد" Style="{StaticResource TableHeading}" VerticalAlignment="Center" />
+                                        </Border>
+                                        <TextBox x:Name="MaterialNameBox" Grid.Column="1" Style="{StaticResource CellTextBox}"
+                                                 Margin="10,4" TextAlignment="Right" MaxLength="60"
+                                                 AutomationProperties.Name="شرح کالا/ مواد" TextChanged="Field_Changed" />
+                                    </Grid>
+
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition /></Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                                        <Border Grid.ColumnSpan="2" Style="{StaticResource TableHead}" />
+                                        <TextBlock Text="کد کالا" Style="{StaticResource TableHeading}" Margin="10,6"
+                                                   HorizontalAlignment="Center" />
+                                        <TextBlock Grid.Column="1" Text="مشخصات (R / P)" Style="{StaticResource TableHeading}"
+                                                   Margin="10,6" HorizontalAlignment="Center" />
+                                        <Border Grid.Row="1" Grid.ColumnSpan="2" Style="{StaticResource TableRow}" />
+                                        <TextBox x:Name="MaterialCodeBox" Grid.Row="1" Style="{StaticResource CellTextBox}"
+                                                 Margin="3,4,10,4" MaxLength="18" FontFamily="Segoe UI,Tahoma,Arial"
+                                                 FlowDirection="LeftToRight" CharacterCasing="Upper"
+                                                 AutomationProperties.Name="کد کالا" TextChanged="Field_Changed" />
+                                        <TextBox x:Name="MaterialSpecificationBox" Grid.Row="1" Grid.Column="1"
+                                                 Style="{StaticResource CellTextBox}" Margin="10,4,3,4" MaxLength="22"
+                                                 FontFamily="Segoe UI,Tahoma,Arial" FlowDirection="LeftToRight"
+                                                 AutomationProperties.Name="مشخصات (R / P)" TextChanged="Field_Changed" />
+                                    </Grid>
+
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="70" />
+                                            <ColumnDefinition Width="1.5*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                                        <Border Grid.ColumnSpan="3" Style="{StaticResource TableHead}" />
+                                        <TextBlock Text="وزن (کیلوگرم)" Style="{StaticResource TableHeading}" Margin="10,6"
+                                                   HorizontalAlignment="Center" />
+                                        <TextBlock Grid.Column="1" Text="تعداد" Style="{StaticResource TableHeading}"
+                                                   Margin="6" HorizontalAlignment="Center" />
+                                        <TextBlock Grid.Column="2" Text="نوع بسته بندی" Style="{StaticResource TableHeading}"
+                                                   Margin="10,6" HorizontalAlignment="Center" />
+                                        <Border Grid.Row="1" Grid.ColumnSpan="3" Style="{StaticResource TableRow}" />
+                                        <TextBox x:Name="MaterialWeightBox" Grid.Row="1" Style="{StaticResource CellTextBox}"
+                                                 Margin="3,4,10,4" MaxLength="12" AutomationProperties.Name="وزن (کیلوگرم)"
+                                                 TextChanged="Field_Changed" />
+                                        <TextBox x:Name="MaterialQuantityBox" Grid.Row="1" Grid.Column="1"
+                                                 Style="{StaticResource CellTextBox}" Margin="3,4" MaxLength="6"
+                                                 AutomationProperties.Name="تعداد" TextChanged="Field_Changed" />
+                                        <ComboBox x:Name="MaterialPackagingBox" Grid.Row="1" Grid.Column="2"
+                                                  Style="{StaticResource CellComboBox}" Margin="10,4,3,4" IsEditable="True"
+                                                  AutomationProperties.Name="نوع بسته بندی" SelectionChanged="Packaging_Changed" />
+                                    </Grid>
                                 </StackPanel>
-                                <StackPanel Grid.Column="2">
-                                    <Label Content="مشخصات (R / P)" Target="{Binding ElementName=MaterialSpecificationBox}" />
-                                    <TextBox x:Name="MaterialSpecificationBox" MaxLength="22" FontFamily="Segoe UI,Tahoma,Arial"
-                                             FlowDirection="LeftToRight" TextChanged="Field_Changed" />
-                                </StackPanel>
-                            </Grid>
-                            <Grid>
-                                <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="10" /><ColumnDefinition Width="75" /><ColumnDefinition Width="10" /><ColumnDefinition /></Grid.ColumnDefinitions>
-                                <StackPanel>
-                                    <Label Content="وزن به کیلوگرم" Target="{Binding ElementName=MaterialWeightBox}" />
-                                    <TextBox x:Name="MaterialWeightBox" MaxLength="12" TextChanged="Field_Changed" />
-                                </StackPanel>
-                                <StackPanel Grid.Column="2">
-                                    <Label Content="تعداد" Target="{Binding ElementName=MaterialQuantityBox}" />
-                                    <TextBox x:Name="MaterialQuantityBox" MaxLength="6" TextChanged="Field_Changed" />
-                                </StackPanel>
-                                <StackPanel Grid.Column="4">
-                                    <Label Content="نوع بسته بندی" Target="{Binding ElementName=MaterialPackagingBox}" />
-                                    <ComboBox x:Name="MaterialPackagingBox" IsEditable="True" SelectionChanged="Packaging_Changed" />
-                                </StackPanel>
-                            </Grid>
-                            <Grid Margin="0,4,0,0">
+                            </Border>
+                            <Grid Margin="0,8,0,0">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="85" /><ColumnDefinition Width="10" /><ColumnDefinition /></Grid.ColumnDefinitions>
                                 <TextBlock Text="Lab.No" FontFamily="Segoe UI,Tahoma,Arial" FontSize="15" FontWeight="SemiBold"
                                            VerticalAlignment="Center" Margin="0,0,8,0" />
-                                <TextBox x:Name="MaterialLabNoBox" Grid.Column="1" MaxLength="12" TextAlignment="Center" Margin="0" TextChanged="Field_Changed" />
+                                <TextBox x:Name="MaterialLabNoBox" Grid.Column="1" MaxLength="12" Style="{StaticResource CellTextBox}"
+                                         VerticalAlignment="Center" AutomationProperties.Name="Lab.No" TextChanged="Field_Changed" />
                                 <Button x:Name="AddMaterialButton" Grid.Column="3" Content="افزودن به برگه" Margin="0" Click="AddMaterial_Click" />
                             </Grid>
                             <Button x:Name="CancelMaterialEditButton" Content="انصراف از ویرایش" Style="{StaticResource SecondaryButton}"
@@ -104,25 +135,34 @@
                     </Border>
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
-                            <TextBlock x:Name="MaterialRowsHeading" Style="{StaticResource SectionTitle}" />
+                            <Grid Margin="0,0,0,8">
+                                <TextBlock Text="ردیف‌های برگه" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center" />
+                                <Border HorizontalAlignment="Right" VerticalAlignment="Center" CornerRadius="6"
+                                        Padding="10,3" Background="{StaticResource BrandTintBrush}">
+                                    <TextBlock x:Name="MaterialRowsHeading" FontSize="15" FontWeight="Bold"
+                                               Foreground="{StaticResource BrandDarkBrush}" />
+                                </Border>
+                            </Grid>
                             <TextBlock x:Name="EmptyRequestText" Text="هنوز ردیفی روی برگه نیست. کالا را بالا وارد کنید و «افزودن» را بزنید."
                                        TextWrapping="Wrap" FontSize="15" Foreground="{StaticResource TextSecondaryBrush}" />
                             <ItemsControl x:Name="MaterialLinesList">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Grid>
-                                            <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="34" /></Grid.ColumnDefinitions>
-                                            <Button Style="{StaticResource HistoryRow}" Tag="{Binding}" Click="EditMaterial_Click" ToolTip="ویرایش ردیف">
-                                                <StackPanel>
-                                                    <TextBlock Text="{Binding MaterialName}" TextWrapping="Wrap" FontSize="16" FontWeight="Bold" />
-                                                    <TextBlock Text="{Binding Detail}" FontSize="15" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" />
-                                                </StackPanel>
-                                            </Button>
-                                            <Button Grid.Column="1" Style="{StaticResource IconButton}" Padding="7,8" Margin="0" VerticalAlignment="Center"
-                                                    Tag="{Binding}" Click="RemoveMaterial_Click" ToolTip="حذف ردیف" AutomationProperties.Name="حذف ماده اولیه">
-                                                <TextBlock Text="&#xE74D;" FontFamily="Segoe MDL2 Assets" FontSize="15" />
-                                            </Button>
-                                        </Grid>
+                                        <Border BorderBrush="#E2E8F0" BorderThickness="0,1,0,0">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                                <Button Style="{StaticResource LineRow}" Tag="{Binding}" Click="EditMaterial_Click" ToolTip="ویرایش ردیف">
+                                                    <StackPanel>
+                                                        <TextBlock Text="{Binding MaterialName}" TextWrapping="Wrap" FontSize="16" FontWeight="Bold" />
+                                                        <TextBlock Text="{Binding Detail}" FontSize="15" TextWrapping="Wrap"
+                                                                   Foreground="{StaticResource TextSecondaryBrush}" />
+                                                    </StackPanel>
+                                                </Button>
+                                                <Button Grid.Column="1" Style="{StaticResource RowDeleteButton}"
+                                                        Tag="{Binding}" Click="RemoveMaterial_Click" ToolTip="حذف ردیف"
+                                                        AutomationProperties.Name="حذف ماده اولیه" />
+                                            </Grid>
+                                        </Border>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
@@ -158,23 +198,29 @@
                     </Border>
                 </StackPanel>
             </ScrollViewer>
-            <Border Grid.Column="2" Background="#E2E8F0" CornerRadius="12" Margin="0,0,0,14">
-                <Grid FlowDirection="LeftToRight">
+            <Border Grid.Column="2" Background="#E2E8F0" CornerRadius="10" ClipToBounds="True">
+                <Grid>
                     <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition /></Grid.RowDefinitions>
-                    <Border Style="{StaticResource SegmentTrack}" Margin="12" HorizontalAlignment="Center" FlowDirection="RightToLeft">
+                    <Border Style="{StaticResource SegmentTrack}" Margin="0,8,0,0" HorizontalAlignment="Center">
                         <StackPanel Orientation="Horizontal">
-                            <RadioButton x:Name="RequestRavansazTab" Content="روانساز" Tag="Ravansaz" GroupName="RequestCategory"
-                                         Style="{StaticResource SegmentButton}" Padding="18,7" Checked="Category_Checked" />
-                            <RadioButton x:Name="RequestShooyandeTab" Content="شوینده" Tag="Shooyande" GroupName="RequestCategory"
-                                         Style="{StaticResource SegmentButton}" Padding="18,7" Checked="Category_Checked" />
-                            <RadioButton x:Name="RequestMetabisulfiteTab" Content="متابی سولفیت" Tag="Metabisulfite" GroupName="RequestCategory"
-                                         Style="{StaticResource SegmentButton}" Padding="18,7" Checked="Category_Checked" />
+                            <RadioButton x:Name="RequestRavansazTab" Tag="Ravansaz" GroupName="RequestCategory"
+                                         Style="{StaticResource SegmentButton}" Padding="18,6" Checked="Category_Checked">
+                                <TextBlock Text="روانساز" FontSize="13.5" FontWeight="SemiBold" />
+                            </RadioButton>
+                            <RadioButton x:Name="RequestShooyandeTab" Tag="Shooyande" GroupName="RequestCategory"
+                                         Style="{StaticResource SegmentButton}" Padding="18,6" Checked="Category_Checked">
+                                <TextBlock Text="شوینده" FontSize="13.5" FontWeight="SemiBold" />
+                            </RadioButton>
+                            <RadioButton x:Name="RequestMetabisulfiteTab" Tag="Metabisulfite" GroupName="RequestCategory"
+                                         Style="{StaticResource SegmentButton}" Padding="18,6" Checked="Category_Checked">
+                                <TextBlock Text="متابی سولفیت" FontSize="13.5" FontWeight="SemiBold" />
+                            </RadioButton>
                         </StackPanel>
                     </Border>
                     <ScrollViewer x:Name="PreviewScroller" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
                         <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
                             <Grid.LayoutTransform><ScaleTransform x:Name="PreviewScale" ScaleX="1" ScaleY="1" /></Grid.LayoutTransform>
-                            <Border Margin="22">
+                            <Border Margin="{StaticResource PreviewSheetMargin}">
                                 <Border.Effect><DropShadowEffect Color="#0F172A" BlurRadius="22" ShadowDepth="4" Opacity="0.25" /></Border.Effect>
                                 <controls:MaterialRequestPage x:Name="RequestPreview" />
                             </Border>

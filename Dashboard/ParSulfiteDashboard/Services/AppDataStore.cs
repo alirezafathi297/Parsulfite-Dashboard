@@ -56,7 +56,7 @@ public class CategoryFile
     /// <summary>Where Lab.No starts until the category's first line is filed.</summary>
     public CategoryState? LabNoSeed { get; set; }
 
-    /// <summary>The first system day used for the shared daily number. Stored with روانساز.</summary>
+    /// <summary>The start date for numbering before a report supplies the baseline. Stored with روانساز.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DateTime? DailyNumberStartDate { get; set; }
 
@@ -195,31 +195,25 @@ public class AppDataStore
     }
 
     /// <summary>
-    /// The shared number for the current system day. A saved number becomes the
-    /// baseline on its submission day. Advance once per calendar day, including
-    /// days without reports. The delivery date can be edited independently.
+    /// Reuse the selected date's number, or advance once from the latest earlier
+    /// numbered report. Removed reports remain numbering references.
     /// </summary>
-    public int GetDailyReportNumber(DateTime systemDate)
+    public int GetReportNumber(DateTime date)
     {
-        var day = systemDate.Date;
+        var day = date.Date;
         var latest = _files.Values
-            .SelectMany(f => f.Reports)
-            .Where(r => r.Number is > 0)
-            .Select(r => new
-            {
-                Number = r.Number!.Value,
-                Submitted = r.SubmittedAt == default ? r.ReportDate : r.SubmittedAt,
-            })
-            .Where(r => r.Submitted.Date <= day)
-            .OrderBy(r => r.Submitted)
+            .SelectMany(file => file.Reports)
+            .Where(report => report.Number is > 0 && report.ReportDate.Date <= day)
+            .OrderBy(report => report.ReportDate.Date)
+            .ThenBy(report => report.SubmittedAt)
             .LastOrDefault();
-        if (latest is not null)
-            return (int)Math.Min(int.MaxValue, (long)latest.Number + (day - latest.Submitted.Date).Days);
+        if (latest?.Number is int number)
+            return latest.ReportDate.Date == day || number == int.MaxValue ? number : number + 1;
 
         var seedFile = FileOf(ProductCategory.Ravansaz);
         if (seedFile.DailyNumberStartDate is null)
         {
-            seedFile.DailyNumberStartDate = day;
+            seedFile.DailyNumberStartDate = DateTime.Today;
             try { Save(ProductCategory.Ravansaz); }
             catch (IOException) { /* Keep the start date for this session. */ }
             catch (UnauthorizedAccessException) { /* Keep the start date for this session. */ }

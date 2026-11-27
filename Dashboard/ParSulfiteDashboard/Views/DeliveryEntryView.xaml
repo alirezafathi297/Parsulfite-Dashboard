@@ -56,7 +56,7 @@
                             TabIndex="20" IsDefault="True" Click="Submit_Click" />
                     <Button Content="چاپ" FontSize="15" FontWeight="Bold" Padding="20,11" Margin="10,0,0,0"
                             TabIndex="21" Style="{StaticResource SecondaryButton}" Click="Print_Click"
-                            ToolTip="چاپ برگه روی کاغذ A5 (افقی)" />
+                            ToolTip="چاپ ردیف‌های برگه روی کاغذ A5 (افقی)" />
                     <Button Content="خروجی اکسل" FontSize="15" FontWeight="Bold" Padding="20,11" Margin="10,0,0,0"
                             TabIndex="22" Style="{StaticResource SecondaryButton}" Click="ExportExcel_Click" />
                 </StackPanel>
@@ -99,12 +99,20 @@
                                    Foreground="{StaticResource BrandDarkBrush}" />
                     </Border>
                 </StackPanel>
-                <Button x:Name="DeliveryHistoryButton" Grid.Column="3" TabIndex="23"
-                        Margin="14,0,0,0" VerticalAlignment="Center" Style="{StaticResource IconButton}"
-                        ToolTip="تاریخچه تحویل روزانه" AutomationProperties.Name="تاریخچه تحویل روزانه"
-                        Click="DeliveryHistory_Click">
-                    <TextBlock Text="&#xE81C;" FontFamily="Segoe MDL2 Assets" FontSize="17" />
-                </Button>
+                <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="SupplementPrintButton" TabIndex="27"
+                            Margin="6,0,0,0" Style="{StaticResource IconButton}"
+                            ToolTip="افزودن ردیف به برگه چاپ‌شده" AutomationProperties.Name="افزودن ردیف به برگه چاپ‌شده"
+                            Click="SupplementPrint_Click">
+                        <TextBlock Text="&#xE70F;" FontFamily="Segoe MDL2 Assets" FontSize="17" />
+                    </Button>
+                    <Button x:Name="DeliveryHistoryButton" TabIndex="23"
+                            Margin="14,0,0,0" Style="{StaticResource IconButton}"
+                            ToolTip="تاریخچه تحویل روزانه" AutomationProperties.Name="تاریخچه تحویل روزانه"
+                            Click="DeliveryHistory_Click">
+                        <TextBlock Text="&#xE81C;" FontFamily="Segoe MDL2 Assets" FontSize="17" />
+                    </Button>
+                </StackPanel>
             </Grid>
         </Border>
 
@@ -509,6 +517,9 @@
 
                     <!-- Signatures: three across, matching the paper form's signature row -->
                     <Border Style="{StaticResource Card}">
+                        <Border.Resources>
+                            <SolidColorBrush x:Key="PrimaryButtonDisabledBrush" Color="#486FC1" />
+                        </Border.Resources>
                         <StackPanel>
                             <TextBlock Text="امضاها" Style="{StaticResource SectionTitle}" />
 
@@ -725,6 +736,9 @@
     <Border x:Name="DeliveryHistoryOverlay" Visibility="Collapsed"
             Background="Transparent">
         <ContentControl x:Name="DeliveryHistoryContent" />
+    </Border>
+    <Border x:Name="SupplementPrintOverlay" Visibility="Collapsed" Background="#590F172A">
+        <ContentControl x:Name="SupplementPrintContent" Margin="12" />
     </Border>
     </Grid>
 </UserControl>

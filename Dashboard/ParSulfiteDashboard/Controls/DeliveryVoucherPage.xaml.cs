@@ -1,5 +1,6 @@
 using System;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -44,29 +45,18 @@ public class VoucherEditEventArgs : EventArgs
 /// </summary>
 public partial class DeliveryVoucherPage : UserControl
 {
-    /// <summary>
-    /// The line still on the form, tinted so it reads as the one about to be
-    /// added. Screen only — the workbook gets an ordinary row.
-    /// </summary>
-    private static readonly Brush PendingFill = new SolidColorBrush(Color.FromRgb(0xEF, 0xF6, 0xFF));
-
     /// <summary>The product code prints large in a Latin serif, as on the paper form.</summary>
     private static readonly FontFamily CodeFont = new("Cambria");
 
-    /// <summary>
-    /// How solid a line carried over from the last report is drawn. Faint, so
-    /// it reads as something offered rather than something entered — and as
-    /// one wash over the whole row, which a paler ink would not be: the
-    /// quantity and the code are set bold and large, and would still read as
-    /// full strength beside the lighter cells.
-    /// </summary>
-    private const double SuggestedOpacity = 0.4;
+    /// <summary>Use the same gray text for suggested rows and rows awaiting transfer.</summary>
+    private const double PreviewRowOpacity = 0.4;
 
     private readonly TextBox[] _labNo = new TextBox[DeliveryVoucherSpec.RowsPerVoucher];
     private readonly TextBox[] _unit = new TextBox[DeliveryVoucherSpec.RowsPerVoucher];
     private readonly TextBox[] _quantity = new TextBox[DeliveryVoucherSpec.RowsPerVoucher];
     private readonly TextBox[] _productCode = new TextBox[DeliveryVoucherSpec.RowsPerVoucher];
-    private readonly Border[] _rowFill = new Border[DeliveryVoucherSpec.RowsPerVoucher];
+    private readonly TextBox[] _rowNumber = new TextBox[DeliveryVoucherSpec.RowsPerVoucher];
+    private readonly Border[] _supplementRowFill = new Border[DeliveryVoucherSpec.RowsPerVoucher];
 
     /// <summary>Raised when something written on the sheet is ready to be taken up.</summary>
     public event EventHandler<VoucherEditEventArgs>? CellEdited;
@@ -106,12 +96,12 @@ public partial class DeliveryVoucherPage : UserControl
         {
             DataRows.RowDefinitions.Add(new RowDefinition { Height = Sheet.RowDefinitions[row + 2].Height });
 
-            // Behind the cells, so the rules stay visible over a tinted line.
-            var fill = new Border();
+            var fill = new Border { IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+            fill.SetResourceReference(BackgroundProperty, "BrandLightBrush");
             Grid.SetRow(fill, row);
-            Grid.SetColumnSpan(fill, Sheet.ColumnDefinitions.Count);
+            Grid.SetColumnSpan(fill, 7);
             DataRows.Children.Add(fill);
-            _rowFill[row] = fill;
+            _supplementRowFill[row] = fill;
 
             _labNo[row] = AddCell(row, 0, 2, VoucherField.LabNo);
             _labNo[row].FontSize = 21;
@@ -142,6 +132,7 @@ public partial class DeliveryVoucherPage : UserControl
             index.Text = PersianDigits.ToPersian((row + 1).ToString());
             index.IsReadOnly = true;
             index.ToolTip = null;
+            _rowNumber[row] = index;
         }
     }
 
@@ -179,6 +170,17 @@ public partial class DeliveryVoucherPage : UserControl
     private TextBox AddCell(int row, int column, int span, VoucherField field)
     {
         var text = new TextBox { Style = (Style)FindResource("EditableCell") };
+        if (field != VoucherField.Number)
+        {
+            var label = field switch
+            {
+                VoucherField.ProductCode => "شرح",
+                VoucherField.Quantity => "مقدار",
+                VoucherField.Unit => "واحد",
+                _ => "Lab.No",
+            };
+            AutomationProperties.SetName(text, $"{label} ردیف {PersianDigits.ToPersian((row + 1).ToString())}");
+        }
         PrepareHeaderCell(text, field, row);
 
         var cell = new Border
@@ -232,36 +234,35 @@ public partial class DeliveryVoucherPage : UserControl
     }
 
     /// <summary>Draws one voucher of the report onto the sheet.</summary>
-    public void Apply(DeliveryVoucherSpec spec)
+    public void Apply(DeliveryVoucherSpec spec, IReadOnlyDictionary<int, DeliveryVoucherRow>? supplement = null)
     {
-        Write(NumberText, spec.Number is int number ? PersianDigits.ToPersian(number.ToString()) : string.Empty, false);
-        Write(DateText, PersianDate.Format(spec.ReportDate), false);
+        var supplementMode = supplement is not null;
+        foreach (UIElement child in Sheet.Children)
+            if (child != DataRows) child.Opacity = supplementMode ? PreviewRowOpacity : 1;
+
+        Write(NumberText, spec.Number is int number ? PersianDigits.ToPersian(number.ToString()) : string.Empty, supplementMode);
+        Write(DateText, PersianDate.Format(spec.ReportDate), supplementMode);
 
         for (var row = 0; row < DeliveryVoucherSpec.RowsPerVoucher; row++)
         {
-            var line = row < spec.Rows.Count ? spec.Rows[row] : null;
+            var addition = supplement?.GetValueOrDefault(row);
+            var line = addition ?? (row < spec.Rows.Count ? spec.Rows[row] : null);
+            var readOnly = supplementMode ? addition is null : row >= spec.EditableRows;
+            var faint = supplementMode ? addition is null : line is { IsSuggested: true } or { IsPending: true };
 
-            // Lines on the page, and the first empty one under them, are
-            // written on straight here.
-            var readOnly = row >= spec.EditableRows;
-
-            // The paper form reads its figures in Persian digits; only the
-            // product code stays Latin. A line still missing one of them shows
-            // that cell empty rather than a nought.
-            var suggested = line is { IsSuggested: true };
-
-            Write(_labNo[row], Figure(line?.LabNo), readOnly || spec.Category == ProductCategory.Metabisulfite, suggested);
-            Write(_unit[row], line?.Unit ?? string.Empty, readOnly, suggested);
-            Write(_quantity[row], Figure(line?.Quantity), readOnly, suggested);
+            Write(_labNo[row], Figure(line?.LabNo), readOnly || spec.Category == ProductCategory.Metabisulfite, faint);
+            Write(_unit[row], line?.Unit ?? string.Empty, readOnly, faint);
+            Write(_quantity[row], Figure(line?.Quantity), readOnly, faint);
             var persianProduct = line?.ProductCode.Any(character => character is >= '\u0600' and <= '\u06FF') == true;
             _productCode[row].FontFamily = persianProduct ? (FontFamily)FindResource("FormFont") : CodeFont;
             _productCode[row].FontSize = persianProduct ? 20 : 26;
             _productCode[row].FlowDirection = persianProduct ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
             _productCode[row].TextAlignment = persianProduct ? TextAlignment.Right : TextAlignment.Left;
             _productCode[row].Padding = persianProduct ? new Thickness(4, 0, 4, 0) : new Thickness(4, 0, 0, 0);
-            Write(_productCode[row], line?.ProductCode ?? string.Empty, readOnly, suggested);
+            Write(_productCode[row], line?.ProductCode ?? string.Empty, readOnly, faint);
 
-            _rowFill[row].Background = line is { IsPending: true } ? PendingFill : null;
+            _rowNumber[row].Opacity = supplementMode ? PreviewRowOpacity : 1;
+            _supplementRowFill[row].Visibility = Show(addition is not null);
         }
 
         LabOfficerSignature.Visibility = Show(spec.LabOfficerSignature);
@@ -269,15 +270,26 @@ public partial class DeliveryVoucherPage : UserControl
         ProductionDelivererSignature.Visibility = Show(spec.ProductionDelivererSignature);
     }
 
+    /// <summary>Leaves only the added values after the full voucher has been fitted to paper.</summary>
+    internal void KeepOnlySupplementInk(IReadOnlyDictionary<int, DeliveryVoucherRow> supplement)
+    {
+        Background = null;
+        foreach (var child in Sheet.Children.Cast<UIElement>().Where(child => child != DataRows).ToArray())
+            Sheet.Children.Remove(child);
+        foreach (var child in DataRows.Children.Cast<UIElement>().ToArray())
+            if (child is not Border { Child: TextBox } || !supplement.ContainsKey(Grid.GetRow(child)) || Grid.GetColumn(child) == 7)
+                DataRows.Children.Remove(child);
+    }
+
     /// <summary>
     /// Puts a value in a cell. The cell being typed in is left alone — a
     /// refresh runs on every keystroke elsewhere on the form, and it must not
     /// reach in and rewrite what someone is in the middle of writing.
     /// </summary>
-    private static void Write(TextBox box, string text, bool readOnly, bool suggested = false)
+    private static void Write(TextBox box, string text, bool readOnly, bool faint = false)
     {
         box.IsReadOnly = readOnly;
-        box.Opacity = suggested ? SuggestedOpacity : 1;
+        box.Opacity = faint ? PreviewRowOpacity : 1;
 
         // What the sheet last said, for Escape to go back to and for telling a
         // real change from a cell that was only visited.

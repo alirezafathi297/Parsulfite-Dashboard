@@ -6,6 +6,8 @@ public record ShooyandeBrand(string Name, string Code);
 
 public static class ProductCatalog
 {
+    private const string Jumbo25BagUnit = "جامبو 25 کیسه";
+
     // Product codes are written in capitals on the delivery form.
     public static readonly string[] RavansazCodes = { "PS234-1", "PS234-2", "PSL-1", "PSL-2", "PSL-3", "PSL-4" };
 
@@ -27,6 +29,7 @@ public static class ProductCatalog
         "کیسه 20kg",
         "بشکه 200 کیلویی",
         MetabisulfiteJumboUnit,
+        Jumbo25BagUnit,
     };
 
     public static string? RecommendedMetabisulfiteUnit(string? code) => code switch
@@ -48,6 +51,7 @@ public static class ProductCatalog
     public static readonly string[] RavansazUnits =
     {
         "جامبو فله ای",
+        Jumbo25BagUnit,
         "جامبو 45 کیسه",
         "جامبو 50 کیسه",
     };
@@ -84,7 +88,7 @@ public static class ProductCatalog
     {
         "کیسه ای",
         ShooyandeDefaultUnit,
-        "جامبو 25 کیسه",
+        Jumbo25BagUnit,
         "جامبو 30 کیسه",
         "جامبو 50 کیسه",
         "جامبو فله ای",
@@ -98,7 +102,7 @@ public static class ProductCatalog
         > 100 => "جامبو فله ای",
         _ when IsShooyandePs234(formula) => "جامبو 30 کیسه",
         3 or 5 => "کیسه ای",
-        20 or 25 => "جامبو 25 کیسه",
+        20 or 25 => Jumbo25BagUnit,
         10 => "جامبو 50 کیسه",
         _ => ShooyandeDefaultUnit,
     };

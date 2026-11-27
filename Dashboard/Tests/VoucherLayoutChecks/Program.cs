@@ -56,6 +56,18 @@ internal static class Program
             Layout(entry);
             Save(Render(entry), Path.Combine(output, "delivery-entry-dropdowns.png"));
 
+            var supplementPanel = DeliveryEntryChecks.RunSupplementPrint();
+            supplementPanel.Width = 1280;
+            supplementPanel.Height = 700;
+            Layout(supplementPanel);
+            Save(Render(supplementPanel), Path.Combine(output, "delivery-supplement-preview.png"));
+
+            var supplementSave = DeliverySupplementSaveChecks.Run(output);
+            supplementSave.Width = 1280;
+            supplementSave.Height = 740;
+            Layout(supplementSave);
+            Save(Render(supplementSave), Path.Combine(output, "delivery-supplement-save.png"));
+
             var detergentEntry = DeliveryEntryChecks.RunShooyande();
             Save(Render(detergentEntry), Path.Combine(output, "delivery-entry-shooyande.png"));
 
@@ -98,6 +110,7 @@ internal static class Program
             CheckMediaFallback();
             CheckSpoolPage(output);
             CheckSpoolPage(output, portrait: true);
+            CheckSupplementPrint(output);
             CheckExcelPrinting(output);
             CheckInvalidArea();
 
@@ -334,6 +347,74 @@ internal static class Program
         Save(printed, Path.Combine(output, $"font-independent-print{suffix}.png"));
         var reference = Render(DeliveryVoucherPrintLayout.CreatePage(Voucher(signed: true), paper, area));
         CheckPrintAppearance(reference, printed);
+    }
+
+    private static void CheckSupplementPrint(string output)
+    {
+        var report = new DeliveryReport
+        {
+            Number = 137,
+            ReportDate = new DateTime(2026, 8, 4),
+            Category = ProductCategory.Ravansaz,
+            WarehouseReceiverSignature = true,
+            ProductionDelivererSignature = true,
+            Lines = Enumerable.Range(1, 7).Select(row => new ReportLine
+            {
+                ProductCode = $"PSL-{row}-W25", Quantity = row + 11, LabNo = row + 100, Unit = "جامبو 25 کیسه",
+            }).ToList(),
+        };
+
+        var fullSpec = DeliveryReportOutput.VoucherSpec(report);
+        var guide = new DeliveryVoucherSpec
+        {
+            ReportDate = fullSpec.ReportDate,
+            Number = fullSpec.Number,
+            Category = fullSpec.Category,
+            WarehouseReceiverSignature = true,
+            ProductionDelivererSignature = true,
+            Rows = new[] { new DeliveryVoucherRow { ProductCode = "PS234-1-W25", Quantity = 10, LabNo = 12, Unit = "جامبو 50 کیسه" } },
+        };
+
+        CheckPlacement(new Size(793.70, 559.37), new Rect(34, 18, 710, 505), new[] { 2, 5 }, "landscape");
+        CheckPlacement(new Size(559.37, 793.70), new Rect(14, 25, 510, 740), new[] { 0, 6 }, "portrait");
+
+        void CheckPlacement(Size paper, Rect area, int[] targets, string orientation)
+        {
+            var voucher = new DeliveryVoucherPage();
+            voucher.Apply(fullSpec);
+            var layout = DeliveryVoucherPrintLayout.CreatePage(voucher, paper, area);
+            var cells = ((Grid)voucher.FindName("DataRows")).Children.OfType<Border>()
+                .Where(cell => cell.Child is TextBox && targets.Contains(Grid.GetRow(cell)) && Grid.GetColumn(cell) < 7)
+                .Select(cell => cell.TransformToAncestor(layout).TransformBounds(new Rect(cell.RenderSize)))
+                .ToArray();
+
+            var full = DeliveryReportOutput.CreateDocument(report, paper, area);
+            var additions = targets.ToDictionary(row => row, row => fullSpec.Rows[row]);
+            var partial = DeliveryReportOutput.CreateSupplementDocument(guide, additions, paper, area);
+            Require(partial.DocumentPaginator.PageCount == 1 && partial.DocumentPaginator.PageSize == paper,
+                "Added rows must print together on one page with the regular voucher's media size.");
+            var expected = Render((FrameworkElement)full.DocumentPaginator.GetPage(0).Visual);
+            var actual = Render((FrameworkElement)partial.DocumentPaginator.GetPage(0).Visual);
+            Save(actual, Path.Combine(output, $"delivery-supplement-print-{orientation}.png"));
+            var fullInk = ReadInk(expected);
+            var rowInk = ReadInk(actual);
+            var pixelsPerDip = actual.DpiX / 96;
+            var fieldInk = new int[cells.Length];
+            // Ignore the fractional edge pixels outside the paper.
+            var paperPixelsWide = (int)Math.Floor(paper.Width * pixelsPerDip);
+            var paperPixelsHigh = (int)Math.Floor(paper.Height * pixelsPerDip);
+            for (var y = 0; y < paperPixelsHigh; y++)
+            for (var x = 0; x < paperPixelsWide; x++)
+            {
+                if (!rowInk(x, y)) continue;
+                var point = new Point((x + 0.5) / pixelsPerDip, (y + 0.5) / pixelsPerDip);
+                var field = Array.FindIndex(cells, bounds => bounds.Contains(point));
+                Require(field >= 0 && fullInk(x, y), $"Unexpected supplemental ink at {point} ({orientation}, field {field}).");
+                fieldInk[field]++;
+            }
+            Require(fieldInk.Length == 4 * targets.Length && fieldInk.All(count => count > 20),
+                "All four fields of each added row must print.");
+        }
     }
 
     private static void CheckPrintAppearance(BitmapSource expected, BitmapSource actual)

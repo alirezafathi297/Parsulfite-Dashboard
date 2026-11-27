@@ -190,6 +190,7 @@ public class AppDataStore
                     Quantity = line.Quantity,
                     Unit = line.Unit,
                     LabNo = line.LabNo,
+                    VoucherRowIndex = line.VoucherRowIndex,
                 }).ToList(),
             }).ToList();
     }
@@ -244,6 +245,39 @@ public class AppDataStore
             report.SubmittedAt = previousSubmittedAt;
             throw;
         }
+    }
+
+    /// <summary>Updates a saved voucher while preserving its identity, headers and submission time.</summary>
+    public bool UpdateReportLines(ProductCategory category, Guid id, IReadOnlyList<ReportLine> lines)
+    {
+        category = ProductCatalog.Current(category);
+        var report = FileOf(category).Reports.FirstOrDefault(item => item.Id == id && !item.IsDeleted);
+        if (report is null) return false;
+        if (lines.Count is < 1 or > DeliveryReport.MaxLines
+            || lines.Any(line => ProductCatalog.Current(line.Category) != category
+                || string.IsNullOrWhiteSpace(line.ProductCode) || string.IsNullOrWhiteSpace(line.Unit)
+                || line.Quantity <= 0 || (category != ProductCategory.Metabisulfite && line.LabNo <= 0))
+            || lines.Select((line, index) => line.VoucherRowIndex ?? index).Any(row => row is < 0 or >= DeliveryReport.MaxLines)
+            || lines.Select((line, index) => line.VoucherRowIndex ?? index).Distinct().Count() != lines.Count)
+            throw new ArgumentException("ردیف‌های گزارش معتبر نیستند.", nameof(lines));
+
+        var previousLines = report.Lines;
+        report.Lines = lines.Select(line => new ReportLine
+        {
+            Category = category,
+            ProductCode = line.ProductCode,
+            Quantity = line.Quantity,
+            Unit = line.Unit,
+            LabNo = line.LabNo,
+            VoucherRowIndex = line.VoucherRowIndex,
+        }).ToList();
+        try { Save(category); }
+        catch
+        {
+            report.Lines = previousLines;
+            throw;
+        }
+        return true;
     }
 
     /// <summary>Removes one report from history without reusing its report or Lab.No numbers.</summary>
@@ -404,7 +438,9 @@ public class AppDataStore
     }
 
     private static bool IsReadableReport(DeliveryReport? report) => report?.Lines is { } lines
-        && lines.All(line => line is not null && line.ProductCode is not null && line.Unit is not null);
+        && lines.All(line => line is not null && line.ProductCode is not null && line.Unit is not null
+            && (line.VoucherRowIndex is null or >= 0 and < DeliveryReport.MaxLines))
+        && report.PositionedLines().Select(item => item.Row).Distinct().Count() == lines.Count;
 
     private void Save(ProductCategory category)
     {

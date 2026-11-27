@@ -21,6 +21,7 @@
             <SolidColorBrush x:Key="BrandDarkBrush" Color="#1E40AF" />
             <SolidColorBrush x:Key="BrandLightBrush" Color="#EFF6FF" />
             <SolidColorBrush x:Key="BrandTintBrush" Color="#DBEAFE" />
+            <SolidColorBrush x:Key="PrimaryButtonDisabledBrush" Color="#94A3B8" />
             <SolidColorBrush x:Key="PageBackgroundBrush" Color="#F1F5F9" />
             <SolidColorBrush x:Key="CardBrush" Color="#FFFFFF" />
             <SolidColorBrush x:Key="BorderBrushColor" Color="#CBD5E1" />
@@ -308,7 +309,7 @@
                                     <Setter Property="Opacity" Value="0.85" />
                                 </Trigger>
                                 <Trigger Property="IsEnabled" Value="False">
-                                    <Setter TargetName="border" Property="Background" Value="#94A3B8" />
+                                    <Setter TargetName="border" Property="Background" Value="{DynamicResource PrimaryButtonDisabledBrush}" />
                                 </Trigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>

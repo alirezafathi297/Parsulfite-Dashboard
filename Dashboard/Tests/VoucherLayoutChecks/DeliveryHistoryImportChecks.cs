@@ -196,7 +196,7 @@ internal static class DeliveryHistoryImportChecks
         .GetMethod("ApplyHistoryImport", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(view, new object[] { draft });
     private static DeliveryReport Build(DeliveryEntryView view)
     {
-        object?[] args = { null, null };
+        object?[] args = { null, null, false };
         var success = (bool)typeof(DeliveryEntryView).GetMethod("TryBuildReport", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(view, args)!;
         Require(success, $"Imported form failed validation: {args[1]}");
         return (DeliveryReport)args[0]!;

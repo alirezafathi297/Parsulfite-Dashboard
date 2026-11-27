@@ -24,6 +24,7 @@ internal static class DeliveryEntryChecks
         first.Code.SelectedItem = "PS234-1";
         Require(first.Unit.Text == "جامبو 50 کیسه", "PS234-1 must retain its 50-bag recommendation.");
         first.Code.SelectedItem = "PSL-1";
+        first.Unit.SelectedItem = "جامبو 25 کیسه";
         first.Quantity.Text = "۱۲";
         Click(add);
         var second = Rows(view)[1];
@@ -33,6 +34,9 @@ internal static class DeliveryEntryChecks
         Require(second.Unit.Text == "جامبو فله ای", "A loose weight must update the unit.");
         Click(apply);
         Require(Codes(lines).SequenceEqual(new[] { "PSL-1-W25", "PSL-1-W500" }), "Repeated products at different weights must become separate report lines in entry order.");
+        Require(TryReport(view, out var report, sheetOnly: true) && report!.Lines[0].Unit == "جامبو 25 کیسه"
+            && PreviewCodeCell(view).Opacity == 1,
+            "Transferring a row must make it printable and draw it at full opacity.");
         Require(Rows(view).All(row => row.Quantity.Text.Length == 0), "Adding entries must clear quantities without losing the product pickers.");
 
         // Editing a matching product must preserve another unfinished entry.
@@ -87,6 +91,10 @@ internal static class DeliveryEntryChecks
         var suggestion = (FrameworkElement)view.FindName("SuggestionPanel");
         var lines = (ItemsControl)view.FindName("LinesList");
         ((TextBox)view.FindName("LabNoBox")).Text = "٨٥";
+        var codeCell = PreviewCodeCell(view);
+        var suggestedOpacity = codeCell.Opacity;
+        Require(suggestedOpacity < 1 && !TryReport(view, out _, sheetOnly: true),
+            "History suggestions must appear faint and require acceptance before printing.");
         Require(TryReport(view, out var suggested) && suggested!.Lines.Single().LabNo == 85
             && lines.Items.Count == 0 && suggestion.Visibility == Visibility.Visible
             && previous.Lines.Single().LabNo == 80,
@@ -96,6 +104,9 @@ internal static class DeliveryEntryChecks
         first.Code.SelectedItem = "PSL-1";
         first.Weight.Text = "W500";
         first.Quantity.Text = "٩";
+        Require(codeCell.Text == "PSL-1-W500" && codeCell.Opacity == suggestedOpacity && codeCell.IsReadOnly
+            && !TryReport(view, out _, sheetOnly: true),
+            "Pending rows must appear in the same gray as suggestions and require transfer before printing.");
         Require(TryReport(view, out var pending) && pending!.Lines.Single().ProductCode == "PSL-1-W500"
             && pending.Lines.Single().Quantity == 9 && suggestion.Visibility == Visibility.Collapsed,
             "New quantities must take precedence over the last report in both the preview and output.");
@@ -117,7 +128,7 @@ internal static class DeliveryEntryChecks
         freshRow.Code.SelectedItem = "PSL-1";
         freshRow.Weight.Text = "W500";
         EditVoucherCell(fresh, VoucherField.Quantity, 0, "۷");
-        Require(TryReport(fresh, out var direct) && direct!.Lines.Single().ProductCode == "PSL-1-W500"
+        Require(TryReport(fresh, out var direct, sheetOnly: true) && direct!.Lines.Single().ProductCode == "PSL-1-W500"
             && direct.Lines.Single().Unit == "جامبو فله ای" && direct.Lines.Single().Quantity == 7,
             "Writing a quantity on the empty voucher must use the visible first product row.");
     }
@@ -127,6 +138,121 @@ internal static class DeliveryEntryChecks
             .Invoke(view, new object[] { view, new VoucherEditEventArgs { Field = field, Row = row, Text = text } });
 
     private static DeliveryEntryView NewView() => new(DeliveryTestData.Store());
+
+    public static DeliverySupplementPrintView RunSupplementPrint()
+    {
+        var view = NewView();
+        Rows(view)[0].Quantity.Text = "۱۲";
+        Click((Button)view.FindName("AddRavansazButton"));
+        Rows(view)[0].Quantity.Text = "۵۶";
+        Click((Button)view.FindName("SupplementPrintButton"));
+        var host = (ContentControl)view.FindName("SupplementPrintContent");
+        var panel = (DeliverySupplementPrintView)host.Content;
+        var count = (ComboBox)panel.FindName("RecordCountPicker");
+        var voucher = (DeliveryVoucherPage)panel.FindName("SupplementVoucher");
+        var destinations = ((StackPanel)panel.FindName("DestinationRows")).Children.Cast<DockPanel>().ToArray();
+        var firstDestination = (ComboBox)destinations[0].Children[0];
+        var secondDestination = (ComboBox)destinations[1].Children[0];
+        Require(count.Items.Count == 6 && count.SelectedIndex == 0
+            && ((FrameworkElement)((FrameworkElement)voucher.FindName("FormRules")).Parent).Opacity < 1
+            && ((TextBox)voucher.FindName("DateText")).IsReadOnly
+            && Cell(0, 4).IsReadOnly && Cell(0, 4).Opacity < 1 && Cell(0, 4).Text.Length > 0
+            && !Cell(1, 4).IsReadOnly && Cell(1, 4).Text == string.Empty,
+            "The pencil must open a separate preview with a gray guide and a blank editable destination.");
+
+        count.SelectedIndex = 1;
+        Require(firstDestination.Items.Count == 6 && secondDestination.Items.Count == 6,
+            "Each record's picker must offer its current row and the unassigned rows.");
+        var editorPicker = (ComboBox)panel.FindName("RecordEditorPicker");
+        var product = (ComboBox)panel.FindName("ProductPicker");
+        var weight = (ComboBox)panel.FindName("WeightPicker");
+        var unit = (ComboBox)panel.FindName("UnitPicker");
+        var quantity = (TextBox)panel.FindName("QuantityInput");
+        var lab = (TextBox)panel.FindName("LabNumberInput");
+        product.SelectedItem = "PSL-1";
+        quantity.Text = "۳۴";
+        lab.Text = "۱۰۱";
+        Require(Cell(1, 4).Text == "PSL-1-W25" && Cell(1, 3).Text == "۳۴"
+            && Cell(1, 0).Text == "۱۰۱" && unit.Text == "جامبو 45 کیسه",
+            "The input fields must compose the product code and update the assigned row and recommended unit.");
+        unit.SelectedItem = "جامبو 25 کیسه";
+        weight.SelectedItem = "W500";
+        Require(Cell(1, 4).Text == "PSL-1-W500" && unit.Text == "جامبو 25 کیسه",
+            "Changing the weight must update the preview and preserve a manually selected unit.");
+        weight.SelectedItem = "W25";
+        var build = typeof(DeliverySupplementPrintView).GetMethod("TryBuildSupplement", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        Require(!(bool)build.Invoke(panel, new object?[] { null, null })!, "Blank additions must stop printing.");
+        firstDestination.SelectedIndex = firstDestination.Items.Count - 1;
+        Require(Cell(1, 4).IsReadOnly && Cell(1, 4).Text == string.Empty
+            && !Cell(6, 4).IsReadOnly && Cell(6, 4).Text == "PSL-1-W25",
+            "Changing a destination must move the edited record to the chosen row.");
+        secondDestination.SelectedIndex = secondDestination.Items.Count - 1;
+        Require(quantity.Text == string.Empty, "Choosing another destination must open its record's inputs.");
+        Edit(5, 4, VoucherField.ProductCode, "psl-2-w25");
+        Edit(5, 3, VoucherField.Quantity, "۵۶");
+        Edit(5, 2, VoucherField.Unit, "جامبو 25 کیسه");
+        Edit(5, 0, VoucherField.LabNo, "۱۰۲");
+        Require(product.Text == "PSL-2" && weight.Text == "W25" && quantity.Text == "۵۶" && lab.Text == "۱۰۲"
+            && unit.Text == "جامبو 25 کیسه", "Editing the preview must update the selected record's inputs.");
+        editorPicker.SelectedIndex = 0;
+        Require(product.Text == "PSL-1" && quantity.Text == "۳۴" && lab.Text == "۱۰۱",
+            $"Switching records must restore that record's inputs. Got '{product.Text}', '{quantity.Text}', '{lab.Text}' at index {editorPicker.SelectedIndex}.");
+        count.SelectedIndex = 5;
+        Require(destinations.All(destination => destination.Visibility == Visibility.Visible),
+            "The panel must allow up to six independently assigned records.");
+        count.SelectedIndex = 1;
+        object?[] args = { null, null };
+        Require((bool)build.Invoke(panel, args)! && args[0] is IReadOnlyDictionary<int, DeliveryVoucherRow> rows
+            && rows.Keys.Order().SequenceEqual(new[] { 5, 6 }) && rows[5].Quantity == 56 && rows[6].Quantity == 34,
+            "Printing must use the edited values at their chosen destinations, including non-default rows.");
+
+        Click((Button)panel.FindName("CloseButton"));
+        Require(host.Content is null && ((FrameworkElement)view.FindName("EntryContent")).IsEnabled
+            && Rows(view)[0].Quantity.Text == "۵۶"
+            && TryReport(view, out var report, sheetOnly: true) && report!.Lines.Single().Quantity == 12,
+            "Closing the supplemental panel must preserve the main report and its unfinished inputs.");
+        CheckCategoryEditors();
+        return panel;
+
+        TextBox Cell(int row, int column) => VoucherCell(voucher, row, column);
+        void Edit(int row, int column, VoucherField field, string text)
+        {
+            var cell = Cell(row, column);
+            cell.Text = text;
+            typeof(DeliveryVoucherPage).GetMethod("Commit", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(voucher, new object[] { cell, field, row });
+        }
+    }
+
+    private static void CheckCategoryEditors()
+    {
+        var detergent = new DeliverySupplementPrintView(new DeliveryVoucherSpec { Category = ProductCategory.Shooyande });
+        ((TextBox)detergent.FindName("FormulaBox")).Text = "ka-f۸-a۱۰";
+        ((TextBox)detergent.FindName("WeightBox")).Text = "۲۵";
+        ((TextBox)detergent.FindName("QuantityInput")).Text = "۱۲";
+        ((TextBox)detergent.FindName("LabNumberInput")).Text = "۸۰";
+        var detergentVoucher = (DeliveryVoucherPage)detergent.FindName("SupplementVoucher");
+        Require(VoucherCell(detergentVoucher, 0, 4).Text == "KA-F08-A10-W25"
+            && VoucherCell(detergentVoucher, 0, 2).Text == "جامبو 25 کیسه",
+            "Detergent inputs must compose the formula and use the delivery form's unit recommendation.");
+
+        var metabisulfite = new DeliverySupplementPrintView(new DeliveryVoucherSpec { Category = ProductCategory.Metabisulfite });
+        ((ComboBox)metabisulfite.FindName("ProductPicker")).SelectedItem = "بی سولفیت مایع";
+        ((TextBox)metabisulfite.FindName("QuantityInput")).Text = "۵";
+        var metabisulfiteVoucher = (DeliveryVoucherPage)metabisulfite.FindName("SupplementVoucher");
+        Require(((FrameworkElement)metabisulfite.FindName("LabInput")).Visibility == Visibility.Collapsed
+            && ((FrameworkElement)metabisulfite.FindName("WeightInput")).Visibility == Visibility.Collapsed
+            && VoucherCell(metabisulfiteVoucher, 0, 4).Text == "بی سولفیت مایع"
+            && VoucherCell(metabisulfiteVoucher, 0, 2).Text == "بشکه 200 کیلویی",
+            "Metabisulfite inputs must use the product's unit and omit the weight and Lab.No controls.");
+
+        var unit = (ComboBox)metabisulfite.FindName("UnitPicker");
+        unit.ApplyTemplate();
+        var editableUnit = (TextBox)unit.Template.FindName("PART_EditableTextBox", unit);
+        editableUnit.Text = "واحد آزمایشی";
+        Require(VoucherCell(metabisulfiteVoucher, 0, 2).Text == "واحد آزمایشی",
+            "Typing in an editable picker must update the preview as well as selecting a value.");
+    }
 
     public static DeliveryEntryView RunShooyande()
     {
@@ -259,9 +385,12 @@ internal static class DeliveryEntryChecks
             && ((FrameworkElement)view.FindName("ValidationMessage")).Visibility == Visibility.Visible
             && !TryReport(view, out _),
             "An incomplete filled row must stop transfer/export without discarding any of the other inputs.");
+        Require(TryReport(view, out var printable, sheetOnly: true)
+            && printable!.Lines.Single().Quantity == 78 && first.Quantity.Text == "۹" && second.Quantity.Text == "۱۲",
+            "Printing must use only the transferred row and preserve both pending rows.");
         second.Formula.Text = "BL-F02-A5";
         Require(TryReport(view, out var pending) && pending!.Lines.Count == 3,
-            "Printing or export before transfer must include every pending detergent row exactly once.");
+            "Export before transfer must include every pending detergent row exactly once.");
 
         var full = NewView();
         ((ComboBox)full.FindName("CategoryBox")).SelectedIndex = 1;
@@ -296,9 +425,19 @@ internal static class DeliveryEntryChecks
         { row.Formula.Text = formula; row.Weight.Text = weight; row.Quantity.Text = quantity; }
     }
 
-    private static bool TryReport(DeliveryEntryView view, out DeliveryReport? report)
+    private static TextBox PreviewCodeCell(DeliveryEntryView view) =>
+        VoucherCell((DeliveryVoucherPage)view.FindName("PreviewVoucher"), 0, 4);
+
+    private static TextBox VoucherCell(DeliveryVoucherPage voucher, int row, int column)
     {
-        object?[] args = { null, null };
+        var rows = (Grid)voucher.FindName("DataRows");
+        return (TextBox)rows.Children.OfType<Border>().Single(cell =>
+            cell.Child is TextBox && Grid.GetRow(cell) == row && Grid.GetColumn(cell) == column).Child;
+    }
+
+    private static bool TryReport(DeliveryEntryView view, out DeliveryReport? report, bool sheetOnly = false)
+    {
+        object?[] args = { null, null, sheetOnly };
         var valid = (bool)typeof(DeliveryEntryView).GetMethod("TryBuildReport", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(view, args)!;
         report = args[0] as DeliveryReport;
         return valid;

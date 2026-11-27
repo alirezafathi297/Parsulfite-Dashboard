@@ -34,19 +34,21 @@ public static class DeliveryVoucherPrintLayout
         return fallback;
     }
 
-    public static FixedDocument CreateDocument(FrameworkElement sheet, Size paperSize, Rect imageableArea)
+    public static FixedDocument CreateDocument(FrameworkElement sheet, Size paperSize, Rect imageableArea) =>
+        CreateDocument(CreatePage(sheet, paperSize, imageableArea));
+
+    internal static FixedDocument CreateDocument(FrameworkElement layout)
     {
         var page = new FixedPage
         {
-            Width = paperSize.Width,
-            Height = paperSize.Height,
+            Width = layout.Width,
+            Height = layout.Height,
             FlowDirection = FlowDirection.LeftToRight,
         };
-        var layout = CreatePage(sheet, paperSize, imageableArea);
         page.Children.Add(new FontIndependentPrintPage(layout));
         var content = new PageContent { Child = page };
         var document = new FixedDocument();
-        document.DocumentPaginator.PageSize = paperSize;
+        document.DocumentPaginator.PageSize = new Size(layout.Width, layout.Height);
         document.Pages.Add(content);
         return document;
     }

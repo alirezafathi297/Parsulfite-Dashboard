@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json.Serialization;
 
 namespace ParSulfiteDashboard.Models;
 
@@ -15,6 +17,10 @@ public class ReportLine
     public string Unit { get; set; } = string.Empty;
 
     public int LabNo { get; set; }
+
+    /// <summary>Printed row, zero-based. Older reports use the line's list position.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? VoucherRowIndex { get; set; }
 }
 
 /// <summary>
@@ -49,6 +55,9 @@ public class DeliveryReport
     public DateTime SubmittedAt { get; set; }
 
     public List<ReportLine> Lines { get; set; } = new();
+
+    public IEnumerable<(int Row, ReportLine Line)> PositionedLines() =>
+        Lines.Select((line, index) => (line.VoucherRowIndex ?? index, line));
 
     /// <summary>
     /// Whether each signature is on the report. The artwork itself is fixed and

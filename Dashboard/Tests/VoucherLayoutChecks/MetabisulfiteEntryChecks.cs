@@ -22,11 +22,11 @@ internal static class MetabisulfiteEntryChecks
         var list = (ItemsControl)view.FindName("LinesList");
         var lab = (TextBox)view.FindName("LabNoBox");
         var products = new[] { "متابی سولفیت سدیم گرید یک", "متابی سولفیت سدیم گرید سه", "سولفیت سدیم گرید یک", "سولفیت سدیم گرید سه", "بی سولفیت مایع", "سولفات سدیم سبک(فروش)" };
-        var units = new[] { "کیلوگرم", "کیسه 20kg", "بشکه 200 کیلویی", "جامبو یک تنی" };
+        var units = new[] { "کیلوگرم", "کیسه 20kg", "بشکه 200 کیلویی", "جامبو یک تنی", "جامبو 25 کیسه" };
         Require(Rows(view).Single().Code.Items.Cast<string>().SequenceEqual(products)
             && Rows(view)[0].Unit.Items.Cast<string>().SequenceEqual(units)
             && !Rows(view)[0].Code.IsEditable && !Rows(view)[0].Unit.IsEditable,
-            "New metabisulfite inputs must offer exactly the six requested products and four units.");
+            "New metabisulfite inputs must offer the six products and five units.");
         Require(!apply.IsEnabled && !lab.IsEnabled && lab.Text.Length == 0
             && ((ContentControl)view.FindName("MetabisulfiteLabNoSlot")).Content == lab,
             "Lab.No must remain visible, blank and inactive; empty rows must not transfer.");
@@ -53,13 +53,14 @@ internal static class MetabisulfiteEntryChecks
         {
             var row = Rows(view)[index];
             row.Code.SelectedItem = products[index];
-            row.Unit.SelectedItem = units[index % 4];
+            row.Unit.SelectedItem = units[index % units.Length];
             row.Quantity.Text = (index + 10).ToString();
         }
         Require(list.Items.Count == 0 && TryReport(view, out var pending) && pending!.Lines.Count == 6
             && pending.Lines.All(line => line.LabNo == 0)
             && pending.Lines.Select(line => line.ProductCode).SequenceEqual(products),
             "Pending metabisulfite rows must export once, in entry order, without weight suffixes or required lab numbers.");
+        Require(!TryReport(view, out _, sheetOnly: true), "Pending metabisulfite rows must be transferred before printing.");
         var categories = (ComboBox)view.FindName("CategoryBox");
         categories.SelectedIndex = 0;
         Require(lab.IsEnabled && lab.Text.Length > 0, "Other categories must keep their active Lab.No field.");
@@ -72,7 +73,7 @@ internal static class MetabisulfiteEntryChecks
         var built = Build(view);
         Require(list.Items.Count == 6 && built.Lines.Count == 6 && built.Lines.All(line => line.LabNo == 0)
             && Rows(view).All(row => row.Quantity.Text.Length == 0)
-            && built.Lines.Select(line => line.Unit).SequenceEqual(Enumerable.Range(0, 6).Select(index => units[index % 4])),
+            && built.Lines.Select(line => line.Unit).SequenceEqual(Enumerable.Range(0, 6).Select(index => units[index % units.Length])),
             "Transfer must add all six products and clear only their quantities.");
         CheckOutput(view, built, output);
         Rows(view)[0].Quantity.Text = "۹";
@@ -202,7 +203,13 @@ internal static class MetabisulfiteEntryChecks
     private static void Add(DeliveryEntryView view) { Click((Button)view.FindName("AddMetabisulfiteRowButton")); foreach (var row in Rows(view)) row.Code.IsDropDownOpen = false; }
     private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     private static void Edit(DeliveryEntryView view, int index) => typeof(DeliveryEntryView).GetMethod("EditLine_Click", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(view, new object[] { new Button { Tag = index }, new RoutedEventArgs(Button.ClickEvent) });
-    private static bool TryReport(DeliveryEntryView view, out DeliveryReport? report) { object?[] args = { null, null }; var valid = (bool)typeof(DeliveryEntryView).GetMethod("TryBuildReport", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(view, args)!; report = args[0] as DeliveryReport; return valid; }
+    private static bool TryReport(DeliveryEntryView view, out DeliveryReport? report, bool sheetOnly = false)
+    {
+        object?[] args = { null, null, sheetOnly };
+        var valid = (bool)typeof(DeliveryEntryView).GetMethod("TryBuildReport", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(view, args)!;
+        report = args[0] as DeliveryReport;
+        return valid;
+    }
     private static DeliveryReport Build(DeliveryEntryView view) { Require(TryReport(view, out var report), "The metabisulfite report must build without a lab number."); return report!; }
     private static void Require(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
 }

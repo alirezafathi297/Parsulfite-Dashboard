@@ -125,7 +125,8 @@ public class ExcelReportService
 
             // The report goes in the first block; the rest are cleared of the
             // template's sample rows and fall outside the print area.
-            var entries = b == 0 ? report.Lines : new List<ReportLine>();
+            var entries = b == 0 ? report.PositionedLines().ToDictionary(item => item.Row, item => item.Line)
+                : new Dictionary<int, ReportLine>();
 
             for (var i = 0; i < RowsPerVoucher; i++)
             {
@@ -141,9 +142,7 @@ public class ExcelReportService
                 foreach (var column in new[] { ColLabNo, ColNote, ColUnit, ColQuantity, ColDescription })
                     ClearCell(sheetData, column + row);
 
-                if (i >= entries.Count) continue;
-
-                var record = entries[i];
+                if (!entries.TryGetValue(i, out var record)) continue;
                 if (record.LabNo > 0) SetNumber(sheetData, ColLabNo + row, record.LabNo);
                 SetText(sheetData, ColUnit + row, record.Unit);
                 SetNumber(sheetData, ColQuantity + row, record.Quantity);
@@ -164,7 +163,7 @@ public class ExcelReportService
 
     private static void ApplyPersianDescriptionStyle(ZipArchive archive, XElement sheetData, DeliveryReport report)
     {
-        var rows = report.Lines.Select((line, index) => (line, row: FirstDataRow + index))
+        var rows = report.PositionedLines().Select(item => (line: item.Line, row: FirstDataRow + item.Row))
             .Where(item => item.line.ProductCode.Any(character => character is >= '\u0600' and <= '\u06FF')).ToList();
         if (rows.Count == 0) return;
         var entry = archive.GetEntry("xl/styles.xml") ?? throw new InvalidDataException("قالب اکسل فاقد قالب‌بندی است.");

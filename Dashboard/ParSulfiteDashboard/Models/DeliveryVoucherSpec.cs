@@ -14,12 +14,7 @@ public class DeliveryVoucherRow
 
     public string ProductCode { get; init; } = string.Empty;
 
-    /// <summary>
-    /// Set for the line still being typed, which the export includes but that
-    /// nothing has registered yet. The preview marks it so the operator can tell
-    /// what they are about to add from what is already filed; it is a screen
-    /// affordance only and never reaches the workbook.
-    /// </summary>
+    /// <summary>Draw this input row faint until it is added to the sheet.</summary>
     public bool IsPending { get; init; }
 
     /// <summary>

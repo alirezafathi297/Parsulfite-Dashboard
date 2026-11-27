@@ -23,8 +23,8 @@ namespace ParSulfiteDashboard.Views;
 /// <summary>
 /// The daily delivery form. A report is one voucher page of up to seven
 /// product lines: each line is entered in the fields and added to the page,
-/// then ثبت اطلاعات files the whole page at once and starts a fresh one. The
-/// preview beside the fields is the page the export writes.
+/// then ثبت اطلاعات files the whole page at once and starts a fresh one.
+/// The preview shows both the sheet and rows still being entered.
 /// </summary>
 public partial class DeliveryEntryView : UserControl
 {
@@ -482,7 +482,7 @@ public partial class DeliveryEntryView : UserControl
     }
 
     /// <summary>A weight as the code carries it: «۷۵۰» and «w750» both read W750.</summary>
-    private static string? NormaliseWeight(string text)
+    internal static string? NormaliseWeight(string text)
     {
         var weight = PersianDigits.ToLatin(text.Trim());
         if (weight.Length == 0) return null;
@@ -828,9 +828,8 @@ public partial class DeliveryEntryView : UserControl
     // ---------------------------------------------------------------- preview
 
     /// <summary>
-    /// Redraws the voucher: the rows added so far, plus the line still in the
-    /// fields, tinted, where it would go — in its own row while that row is
-    /// being edited, otherwise in the next free one.
+    /// Redraws the voucher with the added rows and a faint preview of rows
+    /// still in the entry fields.
     /// </summary>
     private void RefreshPreview()
     {
@@ -863,27 +862,26 @@ public partial class DeliveryEntryView : UserControl
             else if (rows.Count < DeliveryReport.MaxLines) rows.Add(ToRow(pending, isPending: true));
         }
 
-        PreviewVoucher.Apply(new DeliveryVoucherSpec
-        {
-            // The lines on the page — or the suggestion standing in for them —
-            // and the empty row under them that starts the next one.
-            EditableRows = editableRows,
-            ReportDate = GetSelectedDate(),
-            // A number still being typed, or not a number at all, shows as empty.
-            Number = TryParseReportNumber(out var number) ? number : null,
-            Category = _selectedCategory ?? ProductCategory.Ravansaz,
-            Rows = rows,
-            LabOfficerSignature = IsSignatureApplied(SignatureRole.LabOfficer),
-            WarehouseReceiverSignature = IsSignatureApplied(SignatureRole.WarehouseReceiver),
-            ProductionDelivererSignature = IsSignatureApplied(SignatureRole.ProductionDeliverer),
-        });
+        PreviewVoucher.Apply(CreateVoucherSpec(rows, editableRows));
 
         VoucherNoticeText.Text = showingSuggestion
             ? $"پیشنهاد از گزارش قبلی — {Persian(Page.SuggestedLines.Count)} ردیف"
             : rows.Count == 0
                 ? "برگه خالی"
-                : $"{Persian(rows.Count)} ردیف از {Persian(DeliveryReport.MaxLines)}";
+                : $"{Persian(Page.Lines.Count)} ردیف از {Persian(DeliveryReport.MaxLines)}";
     }
+
+    private DeliveryVoucherSpec CreateVoucherSpec(IReadOnlyList<DeliveryVoucherRow> rows, int editableRows = 0) => new()
+    {
+        EditableRows = editableRows,
+        ReportDate = GetSelectedDate(),
+        Number = TryParseReportNumber(out var number) ? number : null,
+        Category = _selectedCategory ?? ProductCategory.Ravansaz,
+        Rows = rows,
+        LabOfficerSignature = IsSignatureApplied(SignatureRole.LabOfficer),
+        WarehouseReceiverSignature = IsSignatureApplied(SignatureRole.WarehouseReceiver),
+        ProductionDelivererSignature = IsSignatureApplied(SignatureRole.ProductionDeliverer),
+    };
 
     /// <summary>
     /// Takes up something written straight onto the voucher. The sheet only
@@ -1000,7 +998,7 @@ public partial class DeliveryEntryView : UserControl
     }
 
     /// <summary>What a line still wants before it can go out, or null when it is whole.</summary>
-    private static string? MissingOn(ReportLine line) =>
+    internal static string? MissingOn(ReportLine line) =>
         line.ProductCode.Length == 0 ? "کد کالا"
         : line.Unit.Length == 0 ? "واحد"
         : line.Quantity <= 0 ? "مقدار"
@@ -1465,7 +1463,7 @@ public partial class DeliveryEntryView : UserControl
         return ComposeShooyandeCode(FormulaBox.Text, WeightBox.Text);
     }
 
-    private static string? ComposeShooyandeCode(string formulaText, string weightText)
+    internal static string? ComposeShooyandeCode(string formulaText, string weightText)
     {
         if (!TryParseShooyandeWeight(weightText, out var weight)) return null;
         var normalized = NormalizeShooyandeFormula(formulaText);
@@ -1481,9 +1479,9 @@ public partial class DeliveryEntryView : UserControl
         return $"{match.Groups[1].Value}-F{formula:00}-A{active}-W{weight}";
     }
 
-    private static string NormalizeShooyandeFormula(string text) => PersianDigits.ToLatin(text.Trim()).ToUpperInvariant();
+    internal static string NormalizeShooyandeFormula(string text) => PersianDigits.ToLatin(text.Trim()).ToUpperInvariant();
 
-    private static bool TryParseShooyandeWeight(string text, out int weight)
+    internal static bool TryParseShooyandeWeight(string text, out int weight)
     {
         weight = 0;
         return NormaliseWeight(text) is { } normalized
@@ -1610,6 +1608,7 @@ public partial class DeliveryEntryView : UserControl
         slot.EmptyLabel.Visibility = slot.IsApplied ? Visibility.Collapsed : Visibility.Visible;
 
         slot.ToggleButton.Content = slot.IsApplied ? "حذف امضا" : "افزودن امضا";
+        slot.ToggleButton.SetResourceReference(StyleProperty, slot.IsApplied ? "SecondaryButton" : typeof(Button));
         // Nothing to restore when the image file is missing.
         slot.ToggleButton.IsEnabled = slot.Source is not null;
     }
@@ -1718,12 +1717,10 @@ public partial class DeliveryEntryView : UserControl
     }
 
     /// <summary>
-    /// The page as it stands, ready to file or export. A line typed into the
-    /// fields but never added is taken along — or put back into its row, if one
-    /// was being edited — so pressing ثبت or خروجی straight after typing does
-    /// not lose it.
+    /// Builds a report from the sheet, including input rows and suggestions
+    /// when saving or exporting to Excel.
     /// </summary>
-    private bool TryBuildReport(out DeliveryReport? report, out string? error)
+    private bool TryBuildReport(out DeliveryReport? report, out string? error, bool sheetOnly = false)
     {
         RefreshSystemDay(DateTime.Today);
         report = null;
@@ -1742,8 +1739,8 @@ public partial class DeliveryEntryView : UserControl
             return false;
         }
 
-        var pendingLines = PendingLines();
-        var lines = ShowSuggestion(pendingLines.Count)
+        IReadOnlyList<ReportLine> pendingLines = sheetOnly ? Array.Empty<ReportLine>() : PendingLines();
+        var lines = !sheetOnly && ShowSuggestion(pendingLines.Count)
             ? SuggestedReportLines().ToList()
             : Page.Lines.Select(line => CopyLine(line)).ToList();
 
@@ -1762,12 +1759,12 @@ public partial class DeliveryEntryView : UserControl
 
         if (lines.Count == 0)
         {
-            error = "هیچ ردیفی در برگه نیست. مشخصات کالا را وارد کنید و «افزودن به برگه» را بزنید.";
+            error = sheetOnly
+                ? "برای چاپ، ابتدا ردیف‌ها را به برگه اضافه کنید."
+                : "هیچ ردیفی در برگه نیست. مشخصات کالا را وارد کنید و «افزودن به برگه» را بزنید.";
             return false;
         }
 
-        // A line written straight onto the sheet can be left half-filled while
-        // the rest of it is being written; none may go out that way.
         for (var row = 0; row < lines.Count; row++)
         {
             var missing = MissingOn(lines[row]);
@@ -1814,18 +1811,35 @@ public partial class DeliveryEntryView : UserControl
         StartNewReport();
     }
 
-    /// <summary>
-    /// Sends the page as it stands to a printer, on A5 landscape — the size the
-    /// pad is. The sheet drawn here is the one the preview draws, so what comes
-    /// out of the printer is the page on screen; it is laid out fresh rather
-    /// than printed off the preview, which carries the tints, the faint
-    /// suggestions and the zoom, none of which belong on paper.
-    /// </summary>
+    private void SupplementPrint_Click(object sender, RoutedEventArgs e)
+    {
+        var source = ShowSuggestion(0) ? SuggestedReportLines() : Page.Lines;
+        var guide = CreateVoucherSpec(source.Select(line => ToRow(line, isPending: false)).ToList());
+        var panel = new DeliverySupplementPrintView(guide, _dataStore);
+        panel.ReportSaved += (_, _) =>
+        {
+            if (_selectedCategory is { } category && Page.SuggestionOffered) LoadSuggestion(category);
+            RefreshPage();
+        };
+        panel.CloseRequested += (_, _) =>
+        {
+            SupplementPrintOverlay.Visibility = Visibility.Collapsed;
+            SupplementPrintContent.Content = null;
+            EntryContent.IsEnabled = true;
+            SubmitReportButton.IsDefault = true;
+            SupplementPrintButton.Focus();
+        };
+        EntryContent.IsEnabled = false;
+        SubmitReportButton.IsDefault = false;
+        SupplementPrintContent.Content = panel;
+        SupplementPrintOverlay.Visibility = Visibility.Visible;
+    }
+
     private void Print_Click(object sender, RoutedEventArgs e)
     {
         ValidationMessage.Visibility = Visibility.Collapsed;
 
-        if (!TryBuildReport(out var report, out var error))
+        if (!TryBuildReport(out var report, out var error, sheetOnly: true))
         {
             ShowValidationError(error!);
             return;
